@@ -1,10 +1,33 @@
-"""StoryCard proxy server - serves the site + proxies Letterboxd + TMDB."""
-import http.server, socketserver, os, json, urllib.parse
-from urllib.parse import urlparse, parse_qs
-from curl_cffi import requests as cf
+"""StoryCard local dev server.
 
-PORT = 4444
+Serves the static site and the same /api/* endpoints that are deployed as Vercel
+serverless functions (api/proxy.py, api/tmdb.py), so local and production behave
+identically. Run:  python server.py  ->  http://127.0.0.1:4444/
+"""
+import http.server
+import json
+import os
+import socketserver
+from urllib.parse import parse_qs, urlparse
+
+from api.proxy import fetch_target
+from api.tmdb import lookup
+
+PORT = int(os.environ.get("PORT", "4444"))
 ROOT = os.path.dirname(os.path.abspath(__file__))
+
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+}
 
 
 def _load_env(path):
@@ -23,114 +46,90 @@ def _load_env(path):
     return values
 
 
-# Real environment variable wins; otherwise fall back to .env next to this file.
-TMDB_KEY = os.environ.get("TMDB_KEY") or _load_env(os.path.join(ROOT, ".env")).get("TMDB_KEY", "")
+# Real environment variables win; otherwise fall back to .env next to this file.
+for _key, _value in _load_env(os.path.join(ROOT, ".env")).items():
+    os.environ.setdefault(_key, _value)
+
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         qs = parse_qs(parsed.query)
+        # /api/* matches production; /proxy and /tmdb are kept as local aliases.
+        if parsed.path in ("/api/proxy", "/proxy"):
+            self._proxy(qs)
+        elif parsed.path in ("/api/tmdb", "/tmdb"):
+            self._tmdb(qs)
+        else:
+            self._static(parsed.path)
 
-        # --- Letterboxd proxy ---
-        if parsed.path == "/proxy":
-            target = qs.get("url", [""])[0]
-            if not target:
-                self.send_response(400); self.end_headers()
-                self.wfile.write(b"missing url"); return
-            try:
-                r = cf.get(target, impersonate="chrome", timeout=25)
-                self.send_response(r.status_code)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
-                self.wfile.write(r.content)
-            except Exception as e:
-                self.send_response(502); self.end_headers()
-                self.wfile.write(str(e).encode())
+    def _proxy(self, qs):
+        target = qs.get("url", [""])[0]
+        if not target:
+            self._send(400, "text/plain; charset=utf-8", b"missing url")
             return
-
-        # --- TMDB lookup (backend holds the key) ---
-        if parsed.path == "/tmdb":
-            title = qs.get("title", [""])[0]
-            if not title:
-                self.send_response(400); self.end_headers()
-                self.wfile.write(b"missing title"); return
-            import re as _re
-            def _search(q):
-                return cf.get("https://api.themoviedb.org/3/search/movie",
-                           params={"query": q, "api_key": TMDB_KEY},
-                           impersonate="chrome", timeout=25).json()
-            try:
-                sdata = _search(title)
-                # retry without a trailing (year) if nothing matched
-                if not sdata.get("results"):
-                    stripped = _re.sub(r"\s*\(\d{4}\)\s*$", "", title).strip()
-                    if stripped and stripped != title:
-                        sdata = _search(stripped)
-                if not sdata.get("results"):
-                    self.send_response(404); self.end_headers()
-                    self.wfile.write(b"no tmdb match"); return
-                mid = sdata["results"][0]["id"]
-                d = cf.get("https://api.themoviedb.org/3/movie/%d" % mid,
-                           params={"api_key": TMDB_KEY, "append_to_response": "credits,images"},
-                           impersonate="chrome", timeout=25)
-                ddata = d.json()
-                # gather popular backdrops + poster
-                backdrops = []
-                imgs = ddata.get("images", {})
-                for b in imgs.get("backdrops", [])[:6]:
-                    if b.get("file_path"):
-                        backdrops.append("https://image.tmdb.org/t/p/w1280" + b["file_path"])
-                poster = ""
-                if ddata.get("poster_path"):
-                    poster = "https://image.tmdb.org/t/p/w500" + ddata["poster_path"]
-                out = {
-                    "backdrop": ("https://image.tmdb.org/t/p/w1280" + ddata["backdrop_path"]) if ddata.get("backdrop_path") else "",
-                    "backdrops": backdrops,
-                    "poster": poster,
-                    "director": next((c["name"] for c in ddata.get("credits",{}).get("crew",[]) if c.get("job")=="Director"), ""),
-                    "origin": ", ".join(ddata.get("origin_country", [])),
-                    "year": (ddata.get("release_date","")[:4] if ddata.get("release_date") else ""),
-                    "cast": [c["name"] for c in ddata.get("credits",{}).get("cast",[])[:5]],
-                }
-                body = json.dumps(out).encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
-                self.wfile.write(body)
-            except Exception as e:
-                self.send_response(502); self.end_headers()
-                self.wfile.write(str(e).encode())
+        try:
+            status, _final_url, ctype, body = fetch_target(target)
+        except ValueError as e:
+            self._send(400, "text/plain; charset=utf-8", str(e).encode())
             return
+        except Exception as e:
+            self._send(502, "text/plain; charset=utf-8", ("proxy failed: %s" % e).encode())
+            return
+        self._send(status, ctype or "text/html; charset=utf-8", body, cors=True)
 
-        # --- static file ---
-        path = parsed.path.lstrip("/")
-        if path == "":
-            path = "index.html"
-        full = os.path.join(ROOT, path)
-        if os.path.isdir(full):
-            full = os.path.join(full, "index.html")
-        if not os.path.exists(full):
-            full = os.path.join(ROOT, "index.html")
+    def _tmdb(self, qs):
+        title = qs.get("title", [""])[0].strip()
+        if not title:
+            self._send(400, "text/plain; charset=utf-8", b"missing title")
+            return
+        try:
+            out = lookup(title)
+        except RuntimeError as e:
+            self._send(500, "text/plain; charset=utf-8", str(e).encode(), cors=True)
+            return
+        except Exception as e:
+            self._send(502, "text/plain; charset=utf-8", str(e).encode(), cors=True)
+            return
+        if out is None:
+            self._send(404, "text/plain; charset=utf-8", b"no tmdb match", cors=True)
+            return
+        self._send(200, "application/json", json.dumps(out).encode(), cors=True)
+
+    def _static(self, path):
+        rel = path.lstrip("/") or "index.html"
+        full = os.path.normpath(os.path.join(ROOT, rel))
+        inside = full == ROOT or full.startswith(ROOT + os.sep)
+        hidden = any(part.startswith(".") for part in rel.replace("\\", "/").split("/"))
+        if not inside or hidden or not os.path.isfile(full):
+            full = os.path.join(ROOT, "index.html")  # SPA-style fallback
         with open(full, "rb") as f:
             data = f.read()
-        ctype = "text/html"
-        if full.endswith(".css"): ctype = "text/css"
-        elif full.endswith(".js"): ctype = "application/javascript"
-        self.send_response(200)
+        ctype = CONTENT_TYPES.get(os.path.splitext(full)[1].lower(), "application/octet-stream")
+        self._send(200, ctype, data)
+
+    def _send(self, status, ctype, body, cors=False):
+        self.send_response(status)
         self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        if cors:
+            self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def log_message(self, fmt, *args):
         pass
 
+
 class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
 
+
 if __name__ == "__main__":
-    if not TMDB_KEY:
+    if not os.environ.get("TMDB_KEY"):
         print("WARNING: TMDB_KEY is not set (add it to .env) - TMDB lookups will fail.")
     with Server(("127.0.0.1", PORT), Handler) as httpd:
         print("StoryCard running at http://127.0.0.1:%d" % PORT)

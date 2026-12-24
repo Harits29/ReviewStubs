@@ -81,7 +81,7 @@ function loadPlainImage(src) {
 }
 async function fetchBlobUrl(url, viaProxy) {
   try {
-    const res = await fetch(viaProxy ? "/proxy?url=" + encodeURIComponent(url) : url,
+    const res = await fetch(viaProxy ? "/api/proxy?url=" + encodeURIComponent(url) : url,
       viaProxy ? {} : { mode: "cors", cache: "force-cache" });
     if (!res.ok) return "";
     // force an image mime type: /proxy always labels its body text/html
@@ -590,7 +590,7 @@ async function fetchLetterboxd() {
   let html = "";
   try {
     // try the local proxy first (no CORS), fall back to direct fetch
-    const proxyUrl = "/proxy?url=" + encodeURIComponent(url);
+    const proxyUrl = "/api/proxy?url=" + encodeURIComponent(url);
     let res;
     try {
       res = await fetch(proxyUrl);
@@ -746,7 +746,7 @@ async function fetchTMDB(forcedTitle) {
   if (!title) { status.textContent = "Add a movie title first."; status.className = "status err"; return; }
   status.textContent = "Searching TMDB..."; status.className = "status";
   try {
-    const res = await fetch("/tmdb?title=" + encodeURIComponent(title));
+    const res = await fetch("/api/tmdb?title=" + encodeURIComponent(title));
     if (!res.ok) { status.textContent = "No TMDB match found."; status.className = "status err"; return; }
     const d = await res.json();
     // backdrop choices: TMDB images list, or the single default backdrop
