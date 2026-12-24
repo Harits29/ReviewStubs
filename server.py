@@ -1,4 +1,4 @@
-"""StoryCard local dev server.
+"""ReviewStubs local dev server.
 
 Serves the static site and the same /api/* endpoints that are deployed as Vercel
 serverless functions (api/proxy.py, api/tmdb.py), so local and production behave
@@ -132,5 +132,5 @@ if __name__ == "__main__":
     if not os.environ.get("TMDB_KEY"):
         print("WARNING: TMDB_KEY is not set (add it to .env) - TMDB lookups will fail.")
     with Server(("127.0.0.1", PORT), Handler) as httpd:
-        print("StoryCard running at http://127.0.0.1:%d" % PORT)
+        print("ReviewStubs running at http://127.0.0.1:%d" % PORT)
         httpd.serve_forever()

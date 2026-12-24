@@ -2,17 +2,18 @@
 const $ = (id) => document.getElementById(id);
 const state = {
   tpl: "cinematic",
-  font: "'Space Grotesk', sans-serif",
+  font: "'EB Garamond', serif",
   accent: "#f0c24b", bg: "#12100e", text: "#f2ede4",
   backdrops: [], backdropIndex: 0,
   duotone: 100, // background filter strength, 0-100
+  blur: 0,      // background blur radius in CSS px, 0-100
   defaults: {
-    cinematic: { font:"'Space Grotesk', sans-serif", accent:"#f0c24b", bg:"#12100e", text:"#f2ede4", duotone:100 },
-    editorial: { font:"'EB Garamond', serif",    accent:"#c8442e", bg:"#f2ede4", text:"#1c1a17", duotone:100 },
-    noir:      { font:"'Inter', sans-serif",          accent:"#f0c24b", bg:"#000000", text:"#eeeeee", duotone:100 },
-    poster:    { font:"'EB Garamond', serif",    accent:"#f0c24b", bg:"#12100e", text:"#f2ede4", duotone:100 },
-    editorial2:{ font:"'EB Garamond', serif",   accent:"#f4f1ea", bg:"#0a1a2e", text:"#f4f1ea", duotone:100 },
-    classic:   { font:"'EB Garamond', serif",   accent:"#f0c24b", bg:"#12100e", text:"#f2ede4", duotone:100 }
+    cinematic: { font:"'EB Garamond', serif",   accent:"#f0c24b", bg:"#12100e", text:"#f2ede4", duotone:100, blur:0 },
+    editorial: { font:"'EB Garamond', serif",    accent:"#c8442e", bg:"#f2ede4", text:"#1c1a17", duotone:100, blur:0 },
+    noir:      { font:"'Inter', sans-serif",          accent:"#f0c24b", bg:"#000000", text:"#eeeeee", duotone:100, blur:36 },
+    poster:    { font:"'EB Garamond', serif",    accent:"#f0c24b", bg:"#12100e", text:"#f2ede4", duotone:100, blur:36 },
+    editorial2:{ font:"'EB Garamond', serif",   accent:"#f4f1ea", bg:"#0a1a2e", text:"#f4f1ea", duotone:100, blur:0 },
+    classic:   { font:"'EB Garamond', serif",   accent:"#f0c24b", bg:"#12100e", text:"#f2ede4", duotone:100, blur:0 }
   }
 };
 const esc = (s) => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -142,11 +143,10 @@ async function applyDuotone(url, seq) {
     const img = await loadCorsImage(url);
     if (seq !== renderSeq) return;
     if (!img) {
-      // pixels unreadable (CORS): fall back to a plain grayscale look
-      // (keep the CSS blur on templates that use a blurred backdrop)
+      // pixels unreadable (CORS): fall back to a plain grayscale look,
+      // keeping the adjustable blur from the same CSS variable
       stackBgs().forEach(bg => {
-        const blurred = bg.closest(".tpl-poster, .tpl-noir");
-        bg.style.filter = (blurred ? "blur(36px) " : "") + "grayscale(1) contrast(1.08)";
+        bg.style.filter = "blur(var(--card-blur, 0px)) grayscale(1) contrast(1.08)";
       });
       return;
     }
@@ -324,6 +324,8 @@ function cardInnerHtml(d, pageIndex, chunkHtml, isLast) {
        + (foot !== null ? foot
           : (tpl !== "editorial2" && tpl !== "noir" && tpl !== "poster" ? footHtml(d, tpl === "cinematic" || tpl === "editorial") : '')) + '</div>';
 }
+const BLUR_SCALE_PER_PX = 0.012; // scale the bg up so blur never exposes soft/empty edges
+function blurScale(px) { return 1 + Math.max(0, px || 0) * BLUR_SCALE_PER_PX; }
 function styleCardVars(el) {
   el.style.setProperty("--card-font", state.font);
   el.style.setProperty("--card-accent", state.accent);
@@ -332,6 +334,18 @@ function styleCardVars(el) {
   el.style.setProperty("--card-accent-rgb", hexToRgb(state.accent));
   el.style.setProperty("--card-bg-rgb", hexToRgb(state.bg));
   el.style.setProperty("--card-text-rgb", hexToRgb(state.text));
+  const blur = Math.max(0, state.blur || 0);
+  el.style.setProperty("--card-blur", blur + "px");
+  el.style.setProperty("--card-blur-scale", blurScale(blur).toFixed(3));
+}
+// Blur doesn't affect layout/pagination, so the slider can update live without a full render.
+function applyBlurVars() {
+  const blur = Math.max(0, state.blur || 0);
+  const px = blur + "px", scale = blurScale(blur).toFixed(3);
+  document.querySelectorAll("#storyStack .story-inner, #measureInner").forEach(el => {
+    el.style.setProperty("--card-blur", px);
+    el.style.setProperty("--card-blur-scale", scale);
+  });
 }
 // Title fitting: every template clamps its title to a set number of lines. When a
 // title would need more lines than that, shrink its font just enough to fit (down
@@ -358,7 +372,7 @@ function fitCardTitle(card) {
     t.style.display = "block";
     t.style.webkitLineClamp = "unset";
     t.style.overflow = "visible";
-    const natural = t.scrollHeight;
+    const natural = t.scrollHeight - (parseFloat(cs.paddingBottom) || 0); // exclude descender padding
     t.style.display = prevDisplay;
     t.style.webkitLineClamp = prevClamp;
     t.style.overflow = prevOverflow;
@@ -448,11 +462,46 @@ function applyPreviewScale() {
   const stack = $("storyStack"), wrap = stack && stack.parentElement;
   const stage = wrap && wrap.parentElement;
   if (!stack || !wrap || !stage) return;
-  const scale = Math.min(0.46, Math.max(0.18, (stage.clientWidth - 96) / 1080));
+  const cs = getComputedStyle(stage);
+  const px = (v) => parseFloat(v) || 0;
+  const padX = px(cs.paddingLeft) + px(cs.paddingRight);
+  const padY = px(cs.paddingTop) + px(cs.paddingBottom);
+  // bounded = desktop stage is a viewport-height scroll pane; on mobile the page itself scrolls
+  const bounded = cs.overflowY === "auto" || cs.overflowY === "scroll";
+  // fit to the stage's inner width (leave a little room for the card shadow)
+  let scale = Math.max(160, stage.clientWidth - padX - 20) / 1080;
+  if (bounded) {
+    // desktop: shrink so the first card fits fully in view, no cut-off at the bottom
+    const head = stage.querySelector(".stage-head");
+    const headH = head ? head.offsetHeight + px(getComputedStyle(head).marginBottom) : 0;
+    const availH = Math.max(240, stage.clientHeight - padY - headH - 28);
+    scale = Math.min(scale, availH / 1920);
+  }
+  scale = Math.min(0.62, Math.max(0.14, scale));
   stack.style.transform = "scale(" + scale + ")";
-  wrap.style.height = (stack.offsetHeight * scale + 70) + "px";
+  // extra height under the scaled stack for the card's drop shadow
+  const extra = bounded ? 24 : 12;
+  wrap.style.height = Math.ceil(stack.offsetHeight * scale + extra) + "px";
 }
-window.addEventListener("resize", () => applyPreviewScale());
+let previewRaf = 0;
+function queuePreviewScale() {
+  if (previewRaf) return;
+  previewRaf = requestAnimationFrame(() => { previewRaf = 0; applyPreviewScale(); });
+}
+window.addEventListener("resize", queuePreviewScale);
+window.addEventListener("orientationchange", queuePreviewScale);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", queuePreviewScale);
+if (window.ResizeObserver) {
+  // catches size changes the window resize event misses (scrollbars, breakpoints, mobile URL bar)
+  const stageEl = document.querySelector(".stage");
+  let lastW = -1, lastH = -1;
+  new ResizeObserver(() => {
+    const w = stageEl.clientWidth, h = stageEl.clientHeight;
+    if (w === lastW && h === lastH) return;
+    lastW = w; lastH = h;
+    queuePreviewScale();
+  }).observe(stageEl);
+}
 function updateBackdropUI() {
   const bar = $("backdropBar");
   if (!bar) return;
@@ -506,11 +555,13 @@ function applyDefaults() {
   state.font = def.font;
   state.accent = def.accent; state.bg = def.bg; state.text = def.text;
   state.duotone = def.duotone ?? 100;
+  state.blur = def.blur ?? 0;
   $("fontSel").value = def.font;
   $("accentColor").value = def.accent;
   $("bgColor").value = def.bg;
   $("textColor").value = def.text;
   if ($("filterStrength")) { $("filterStrength").value = state.duotone; $("filterVal").textContent = state.duotone + "%"; }
+  if ($("blurStrength")) { $("blurStrength").value = state.blur; $("blurVal").textContent = state.blur + "px"; }
 }
 $("fontSel").addEventListener("input", e => { state.font = e.target.value; render(); });
 $("accentColor").addEventListener("input", e => { state.accent = e.target.value; render(); });
@@ -522,6 +573,11 @@ $("filterStrength")?.addEventListener("input", e => {
   $("filterVal").textContent = state.duotone + "%";
   clearTimeout(duoDebounce);
   duoDebounce = setTimeout(render, 70); // debounce: duotone is recomputed per pixel
+});
+$("blurStrength")?.addEventListener("input", e => {
+  state.blur = parseInt(e.target.value, 10) || 0;
+  $("blurVal").textContent = state.blur + "px";
+  applyBlurVars();
 });
 $("resetStyle").addEventListener("click", () => { applyDefaults(); render(); });
 ["movieTitle","reviewText","rating","posterUrl","username","backdropUrl","director","origin","year","castList"].forEach(id => {
@@ -694,6 +750,25 @@ const bgUrlOf = (el) => {
   const m = el && el.style.backgroundImage.match(/url\(["']?(.*?)["']?\)/);
   return m ? m[1] : "";
 };
+// html2canvas ignores CSS filters, so bake the backdrop's blur/filter, cover-fit and
+// zoom into a canvas bitmap for the export. Mirrors .sc-bg CSS (cover, position, scale).
+async function bakeBackdrop(dataUrl, filterCss, scale, posY) {
+  const img = await loadPlainImage(dataUrl);
+  if (!img || !img.naturalWidth) return "";
+  const W = 1080, H = 1920;
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const ctx = c.getContext("2d");
+  const cover = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+  const dw = img.naturalWidth * cover, dh = img.naturalHeight * cover;
+  const dx = (W - dw) / 2, dy = (H - dh) * posY;
+  ctx.filter = filterCss && filterCss !== "none" ? filterCss : "none";
+  ctx.translate(W / 2, H / 2);
+  ctx.scale(scale || 1, scale || 1);
+  ctx.translate(-W / 2, -H / 2);
+  ctx.drawImage(img, dx, dy, dw, dh);
+  return c.toDataURL("image/jpeg", 0.92);
+}
 $("downloadBtn").addEventListener("click", async () => {
   // export every card in the stack (page 1, page 2, ...) as separate PNGs
   const cards = [...$("storyStack").querySelectorAll(".story")];
@@ -709,7 +784,23 @@ $("downloadBtn").addEventListener("click", async () => {
     const inlined = new Map();
     const bgEl = card.querySelector(".sc-bg");
     const bgUrl = bgUrlOf(bgEl);
-    if (bgUrl) { const data = await urlToDataUrl(bgUrl); if (data) inlined.set(bgUrl, data); }
+    let bakedBg = false;
+    if (bgUrl) {
+      const data = await urlToDataUrl(bgUrl);
+      if (data) inlined.set(bgUrl, data);
+      const bgCs = bgEl ? getComputedStyle(bgEl) : null;
+      const filterCss = bgCs ? bgCs.filter : "none";
+      const blurPx = parseFloat((filterCss.match(/blur\(([\d.]+)px\)/) || [])[1]) || 0;
+      const src = inlined.get(bgUrl) || bgUrl;
+      if (blurPx > 0 && src) {
+        const m = (bgCs.transform || "").match(/matrix\(([^,]+)/);
+        const bgScale = m ? parseFloat(m[1]) || 1 : 1;
+        const yRaw = bgCs.backgroundPositionY || "50%";
+        const posY = yRaw.endsWith("%") ? parseFloat(yRaw) / 100 : 0.5;
+        const baked = await bakeBackdrop(src, filterCss, bgScale, posY);
+        if (baked) { inlined.set(bgUrl, baked); bakedBg = true; }
+      }
+    }
     for (const img of card.querySelectorAll("img")) {
       if (/^https?:/i.test(img.src) && !inlined.has(img.src)) {
         const data = await urlToDataUrl(img.src);
@@ -725,6 +816,7 @@ $("downloadBtn").addEventListener("click", async () => {
         const cbg = cloned.querySelector(".sc-bg");
         const curl = bgUrlOf(cbg);
         if (curl && inlined.has(curl)) cbg.style.backgroundImage = 'url("' + inlined.get(curl) + '")';
+        if (cbg && bakedBg) { cbg.style.filter = "none"; cbg.style.transform = "none"; }
         cloned.querySelectorAll("img").forEach(img => {
           const src = img.getAttribute("src");
           if (src && inlined.has(src)) img.setAttribute("src", inlined.get(src));
@@ -732,7 +824,7 @@ $("downloadBtn").addEventListener("click", async () => {
       }
     });
     const a = document.createElement("a");
-    a.download = "storycard-" + stamp + (cards.length > 1 ? "-" + (i + 1) : "") + ".png";
+    a.download = "reviewstubs-" + stamp + (cards.length > 1 ? "-" + (i + 1) : "") + ".png";
     a.href = canvas.toDataURL("image/png");
     a.click();
     await new Promise(r => setTimeout(r, 250)); // let the browser start each download before the next
