@@ -1,4 +1,4 @@
-# StoryCard
+# ReviewStubs
 
 Turns a Letterboxd review into an Instagram Story card (1080x1920 PNG).
 
