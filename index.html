@@ -6,19 +6,52 @@
 <title>ReviewStubs — Letterboxd review to Instagram story</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;700&family=Montserrat:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Bebas+Neue&family=Raleway:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Montserrat:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@400;500;700&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Unbounded:wght@400;600;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="brand-mark" aria-hidden="true">&#9733;</span> ReviewStubs</div>
-  <div class="topbar-sub">Letterboxd review &rarr; Instagram story</div>
-  <div class="topbar-meta" aria-hidden="true"><span>STORY 9:16</span><span>1080 &times; 1920</span></div>
+  <div class="brand">
+    <span class="brand-star" aria-hidden="true">&#10022;</span>
+    <span class="brand-stack">
+      <span class="brand-name">ReviewStubs</span>
+      <span class="topbar-sub"><b>LB REVIEW</b> <span class="ascii-arrow">-&gt;</span> INSTAGRAM STORY</span>
+    </span>
+  </div>
+  <div class="topbar-ascii" aria-hidden="true">
+    <span>+--------------+</span>
+    <span>| 9:16 // 1080 |</span>
+    <span>+--------------+</span>
+  </div>
+  <div class="topbar-side">
+    <div class="topbar-meta" aria-hidden="true">
+      <span>STORY 9:16</span>
+      <span>1080 &times; 1920</span>
+      <span>6 TPL</span>
+    </div>
+    <div class="topbar-signal" aria-hidden="true">
+      <i class="led"></i><span>SIGNAL OK</span><span class="clock" id="uiClock">--:--:--</span>
+    </div>
+  </div>
 </header>
+
+<div class="ticker" aria-hidden="true">
+  <div class="ticker-track">
+    <span class="ticker-set">&#10022; REVIEWSTUBS // RAVE TERMINAL <i>&#9632;</i> LETTERBOXD REVIEW -&gt; INSTAGRAM STORY <i>&#9632;</i> 6 STORY TEMPLATES <i>&#9632;</i> EXPORT 1080&times;1920 PNG <i>&#9632;</i> MULTI-CARD ZIP <i>&#9632;</i> STYLE IT YOUR WAY <i>&#9632;</i></span>
+    <span class="ticker-set">&#10022; REVIEWSTUBS // RAVE TERMINAL <i>&#9632;</i> LETTERBOXD REVIEW -&gt; INSTAGRAM STORY <i>&#9632;</i> 6 STORY TEMPLATES <i>&#9632;</i> EXPORT 1080&times;1920 PNG <i>&#9632;</i> MULTI-CARD ZIP <i>&#9632;</i> STYLE IT YOUR WAY <i>&#9632;</i></span>
+  </div>
+</div>
+
 <main class="layout">
   <aside class="controls">
-    <section class="panel">
-      <h2>01 &middot; Review</h2>
+    <div class="deck-head" aria-hidden="true">
+      <span>// CONTROL DECK</span>
+      <span class="deck-noise">&#9618;&#9617;&#9619;&#9618;&#9617;&#9619;</span>
+      <span>CH.01</span>
+    </div>
+
+    <section class="panel panel--input">
+      <h2><span class="h-num">01</span><span class="h-label">Review</span><span class="h-glyph" aria-hidden="true">[&#9632;&#9633;&#9633;]</span></h2>
       <label class="field"><span>Letterboxd review link</span>
         <input type="url" id="lbUrl" placeholder="https://letterboxd.com/username/review/...">
       </label>
@@ -40,25 +73,27 @@
         </div>
       </details>
     </section>
-    <section class="panel">
-      <h2>02 &middot; Template</h2>
+
+    <section class="panel panel--template">
+      <h2><span class="h-num">02</span><span class="h-label">Template</span><span class="h-glyph" aria-hidden="true">[&#9632;&#9632;&#9633;]</span></h2>
       <div class="templates" id="templatePicker">
-        <button class="tpl active" data-tpl="cinematic"><span class="tpl-thumb tpl-cinematic"></span> Design 1</button>
-        <button class="tpl" data-tpl="editorial"><span class="tpl-thumb tpl-editorial"></span> Design 2</button>
-        <button class="tpl" data-tpl="noir"><span class="tpl-thumb tpl-noir"></span> Design 3</button>
-        <button class="tpl" data-tpl="poster"><span class="tpl-thumb tpl-poster"></span> Design 4</button>
-        <button class="tpl" data-tpl="editorial2"><span class="tpl-thumb tpl-editorial2"></span> Design 5</button>
-        <button class="tpl" data-tpl="classic"><span class="tpl-thumb tpl-classic"></span> Design 6</button>
+        <button class="tpl active" data-tpl="cinematic"><span class="tpl-thumb tpl-cinematic"></span><span class="tpl-text"><span class="tpl-name">Design 1</span><span class="tpl-code">CINEMATIC</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
+        <button class="tpl" data-tpl="editorial"><span class="tpl-thumb tpl-editorial"></span><span class="tpl-text"><span class="tpl-name">Design 2</span><span class="tpl-code">EDITORIAL</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
+        <button class="tpl" data-tpl="noir"><span class="tpl-thumb tpl-noir"></span><span class="tpl-text"><span class="tpl-name">Design 3</span><span class="tpl-code">NOIR</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
+        <button class="tpl" data-tpl="poster"><span class="tpl-thumb tpl-poster"></span><span class="tpl-text"><span class="tpl-name">Design 4</span><span class="tpl-code">POSTER RAIL</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
+        <button class="tpl" data-tpl="editorial2"><span class="tpl-thumb tpl-editorial2"></span><span class="tpl-text"><span class="tpl-name">Design 5</span><span class="tpl-code">BLUE CREDITS</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
+        <button class="tpl" data-tpl="classic"><span class="tpl-thumb tpl-classic"></span><span class="tpl-text"><span class="tpl-name">Design 6</span><span class="tpl-code">CLASSIC</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
       </div>
     </section>
-    <section class="panel">
-      <h2>03 &middot; Style</h2>
+
+    <section class="panel panel--style">
+      <h2><span class="h-num">03</span><span class="h-label">Style</span><span class="h-glyph" aria-hidden="true">[&#9632;&#9632;&#9632;]</span></h2>
       <div class="backdrop-bar" id="backdropBar" hidden>
         <div class="backdrop-row">
           <span class="backdrop-label" id="backdropLabel">Backdrop</span>
           <div class="backdrop-actions">
-            <button type="button" class="bd-btn" id="backdropPrev" title="Previous backdrop (←)" aria-label="Previous backdrop">&lsaquo;</button>
-            <button type="button" class="bd-btn" id="backdropNext" title="Next backdrop (→)" aria-label="Next backdrop">&rsaquo;</button>
+            <button type="button" class="bd-btn" id="backdropPrev" title="Previous backdrop (&#8592;)" aria-label="Previous backdrop">&lsaquo;</button>
+            <button type="button" class="bd-btn" id="backdropNext" title="Next backdrop (&#8594;)" aria-label="Next backdrop">&rsaquo;</button>
           </div>
         </div>
         <div class="backdrop-hint">Scroll on the card or press &larr; &rarr; to switch</div>
@@ -88,31 +123,31 @@
           </select>
         </label>
         <div class="field color-field">
-          <span>Accent color</span>
+          <span>Accent</span>
           <button type="button" class="color-trigger" id="accentColorBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="Pick accent color">
             <span class="color-chip" id="accentChip"></span>
-            <span class="color-code" id="accentCode">#F0C24B</span>
+            <span class="color-code" id="accentCode">#B794F6</span>
             <span class="color-caret" aria-hidden="true">&#9662;</span>
           </button>
-          <input type="hidden" id="accentColor" value="#f0c24b">
+          <input type="hidden" id="accentColor" value="#b794f6">
         </div>
         <div class="field color-field">
           <span>Background</span>
           <button type="button" class="color-trigger" id="bgColorBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="Pick background color">
             <span class="color-chip" id="bgChip"></span>
-            <span class="color-code" id="bgCode">#12100E</span>
+            <span class="color-code" id="bgCode">#1C1233</span>
             <span class="color-caret" aria-hidden="true">&#9662;</span>
           </button>
-          <input type="hidden" id="bgColor" value="#12100e">
+          <input type="hidden" id="bgColor" value="#1c1233">
         </div>
         <div class="field color-field">
-          <span>Text color</span>
+          <span>Text</span>
           <button type="button" class="color-trigger" id="textColorBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="Pick text color">
             <span class="color-chip" id="textChip"></span>
-            <span class="color-code" id="textCode">#F2EDE4</span>
+            <span class="color-code" id="textCode">#F3ECFF</span>
             <span class="color-caret" aria-hidden="true">&#9662;</span>
           </button>
-          <input type="hidden" id="textColor" value="#f2ede4">
+          <input type="hidden" id="textColor" value="#f3ecff">
         </div>
       </div>
       <div class="field preset-field">
@@ -128,22 +163,42 @@
       </label>
       <button class="btn ghost" id="resetStyle">Reset style</button>
     </section>
-    <section class="panel">
-      <h2>04 &middot; Export</h2>
+
+    <section class="panel panel--export">
+      <h2><span class="h-num">04</span><span class="h-label">Export</span><span class="h-glyph" aria-hidden="true">[&#9632;&#9632;&#9632;]</span></h2>
       <button class="btn primary" id="downloadBtn">Download PNG &middot; 1080&times;1920</button>
-      <p class="hint">Tip: paste the Letterboxd link once hosted. Locally you can paste your review text manually.</p>
     </section>
+
+    <div class="deck-foot" aria-hidden="true">
+      <span>&#9618;&#9617;&#9619; NO SIGNAL LOST &#9618;&#9617;&#9619;</span>
+      <span>TERMINAL 2000</span>
+    </div>
   </aside>
+
   <section class="stage">
     <div class="stage-head" aria-hidden="true">
-      <span class="stage-tag">Story preview</span>
-      <span class="stage-dim">1080 &times; 1920 px</span>
+      <span class="stage-tag"><i class="stage-led"></i>LIVE PREVIEW</span>
+      <span class="stage-mid">&#9568;&#9552; STORY FRAME &#9552;&#9571;</span>
+      <span class="stage-dim">9:16 // 1080 &times; 1920 PX</span>
     </div>
+    <pre class="stage-ascii stage-ascii-left" aria-hidden="true">        \   |   /
+         \  |  /
+   .------\ | /------.
+   --------(*)--------
+   '------/ | \------'
+         /  |  \
+        /   |   \</pre>
+    <pre class="stage-ascii stage-ascii-right" aria-hidden="true"> __   __  ___  _  __
+ \ \ / / |__ \ | |/ /
+  \ V /     ) || ' /
+   | |     / / | . \
+   |_|    /_/  |_|\_\</pre>
     <div class="story-wrap">
       <div class="story-stack" id="storyStack"></div>
     </div>
   </section>
 </main>
+
 <!-- custom color picker popover -->
 <div class="color-popover" id="colorPopover" hidden role="dialog" aria-modal="false" aria-label="Color picker">
   <div class="cp-head">

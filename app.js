@@ -3,18 +3,18 @@ const $ = (id) => document.getElementById(id);
 const state = {
   tpl: "cinematic",
   font: "'EB Garamond', serif",
-  accent: "#f0c24b", bg: "#12100e", text: "#f2ede4",
+  accent: "#b794f6", bg: "#1c1233", text: "#f3ecff", // Violet Dusk (Design 1 default)
   backdrops: [], backdropIndex: 0,
   posters: [], posterIndex: 0,
   duotone: 100, // background filter strength, 0-100
   blur: 0,      // background blur radius in CSS px, 0-100
   defaults: {
-    cinematic: { font:"'EB Garamond', serif",   accent:"#f0c24b", bg:"#12100e", text:"#f2ede4", duotone:100, blur:0 },
-    editorial: { font:"'EB Garamond', serif",    accent:"#c8442e", bg:"#f2ede4", text:"#1c1a17", duotone:100, blur:0 },
-    noir:      { font:"'Inter', sans-serif",          accent:"#f0c24b", bg:"#000000", text:"#eeeeee", duotone:100, blur:36 },
-    poster:    { font:"'EB Garamond', serif",    accent:"#f0c24b", bg:"#12100e", text:"#f2ede4", duotone:100, blur:36 },
-    editorial2:{ font:"'EB Garamond', serif",   accent:"#f4f1ea", bg:"#0a1a2e", text:"#f4f1ea", duotone:100, blur:0 },
-    classic:   { font:"'EB Garamond', serif",   accent:"#f0c24b", bg:"#12100e", text:"#f2ede4", duotone:100, blur:0 }
+    cinematic: { font:"'EB Garamond', serif",   accent:"#b794f6", bg:"#1c1233", text:"#f3ecff", duotone:100, blur:0 },  // Violet Dusk
+    editorial: { font:"'EB Garamond', serif",    accent:"#ffffff", bg:"#0b0b0b", text:"#e8e8e8", duotone:100, blur:0 },  // Mono Ink
+    noir:      { font:"'Inter', sans-serif",          accent:"#f0c24b", bg:"#12100e", text:"#f2ede4", duotone:100, blur:36 }, // Noir Gold
+    poster:    { font:"'EB Garamond', serif",    accent:"#e65a3a", bg:"#2a0f0e", text:"#fdece2", duotone:100, blur:36 }, // Crimson Night
+    editorial2:{ font:"'EB Garamond', serif",   accent:"#f4f1ea", bg:"#0a1a2e", text:"#f4f1ea", duotone:100, blur:0 },  // Midnight Blue
+    classic:   { font:"'EB Garamond', serif",   accent:"#5fd3c4", bg:"#0f2a28", text:"#f1f7f3", duotone:100, blur:0 }   // Teal Mint
   }
 };
 const esc = (s) => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -1284,3 +1284,11 @@ if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(() => render());
   if (document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => render());
 }
+// terminal clock in the top bar
+(() => {
+  const el = $("uiClock");
+  if (!el) return;
+  const tick = () => { el.textContent = new Date().toLocaleTimeString("en-GB", { hour12: false }); };
+  tick();
+  setInterval(tick, 1000);
+})();
