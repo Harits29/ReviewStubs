@@ -310,6 +310,10 @@ button:focus-visible, summary:focus-visible { outline:3px dashed var(--teal); ou
 .bd-btn:hover { background:var(--mustard); }
 .bd-btn:active { transform:translate(2px, 2px); box-shadow:none; }
 .backdrop-hint { font-size:10px; color:rgba(243,234,214,.6); margin-top:8px; line-height:1.45; }
+/* poster switcher: options from TMDB */
+.panel h2 + .backdrop-bar { margin-top:0; }
+.poster-bar { box-shadow:3px 3px 0 var(--mustard); margin-bottom:14px; }
+.bd-btn:disabled { opacity:.35; cursor:not-allowed; box-shadow:none; background:var(--paper); transform:none; }
 
 /* manual-entry fields under the fetch box */
 .manual-entry { margin-top:16px; padding-top:14px; border-top:2px dashed rgba(36,28,24,.35); }
@@ -571,7 +575,7 @@ button:focus-visible, summary:focus-visible { outline:3px dashed var(--teal); ou
 .tpl-editorial .sc-poster-wrap { flex:none; width:236px; }
 .tpl-editorial .sc-ed-poster,
 .tpl-editorial .sc-ed-poster-ph {
-    display:block; width:100%; aspect-ratio:2/3; object-fit:cover;
+    display:block; width:100%; aspect-ratio:2/3; object-fit:cover; cursor:pointer;
     border-radius:6px; box-sizing:border-box;
     border:3px solid rgba(var(--card-text-rgb, 28,26,23), .18);
 }
@@ -659,6 +663,7 @@ button:focus-visible, summary:focus-visible { outline:3px dashed var(--teal); ou
 .tpl-noir .sc-poster-ph {
     display:block;
     width:340px; max-width:100%;
+    cursor:pointer;
     aspect-ratio:2/3;
     margin:39px auto 0;
     border:1px solid rgba(255,255,255,.12);
@@ -756,6 +761,7 @@ button:focus-visible, summary:focus-visible { outline:3px dashed var(--teal); ou
     display:block;
     flex:none;
     width:370px; max-width:100%;
+    cursor:pointer;
     aspect-ratio:2/3;
     object-fit:cover;
     margin:0;

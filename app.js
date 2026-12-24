@@ -5,6 +5,7 @@ const state = {
   font: "'EB Garamond', serif",
   accent: "#f0c24b", bg: "#12100e", text: "#f2ede4",
   backdrops: [], backdropIndex: 0,
+  posters: [], posterIndex: 0,
   duotone: 100, // background filter strength, 0-100
   blur: 0,      // background blur radius in CSS px, 0-100
   defaults: {
@@ -459,6 +460,7 @@ function render() {
     : "Download PNG &middot; 1080&times;1920";
   applyPreviewScale();
   updateBackdropUI();
+  updatePosterUI();
   applyDuotone(pickBackdrop(d), seq);
 }
 // preview only: the real cards stay 1080x1920; the stack is visually shrunk to fit the stage
@@ -528,6 +530,32 @@ function stepBackdrop(dir) {
 }
 $("backdropPrev").addEventListener("click", () => stepBackdrop(-1));
 $("backdropNext").addEventListener("click", () => stepBackdrop(1));
+function updatePosterUI() {
+  const label = $("posterLabel");
+  if (!label) return;
+  const list = state.posters;
+  const cur = list.indexOf($("posterUrl").value.trim());
+  const has = !!$("posterUrl").value.trim();
+  label.innerHTML = cur >= 0
+    ? "Poster <b>" + (cur + 1) + "</b> / " + list.length
+    : (has ? "Poster <b>custom</b>" : "Poster <b>none</b>");
+  const multi = list.length > 1;
+  ["posterPrev", "posterNext"].forEach(id => { const b = $(id); if (b) b.disabled = !multi; });
+}
+function stepPoster(dir) {
+  const list = state.posters;
+  if (!list.length) return;
+  const cur = list.indexOf($("posterUrl").value.trim());
+  const idx = cur >= 0 ? (cur + dir + list.length) % list.length : (dir > 0 ? 0 : list.length - 1);
+  state.posterIndex = idx;
+  $("posterUrl").value = list[idx];
+  render();
+}
+$("posterPrev")?.addEventListener("click", () => stepPoster(-1));
+$("posterNext")?.addEventListener("click", () => stepPoster(1));
+$("storyStack").addEventListener("click", (e) => {
+  if (e.target.closest && e.target.closest(".sc-poster, .sc-ed-poster")) stepPoster(1);
+});
 let backdropWheelAt = 0;
 $("storyStack").addEventListener("wheel", (e) => {
   if (!state.backdrops.length) return;
@@ -1238,7 +1266,10 @@ async function fetchTMDB(forcedTitle) {
     if (d.origin) $("origin").value = d.origin;
     if (d.year) $("year").value = d.year;
     if (d.cast && d.cast.length) $("castList").value = d.cast.join(", ");
-    if (d.poster) $("posterUrl").value = d.poster;
+    // poster choices: TMDB poster list, or the single default poster
+    state.posters = (d.posters && d.posters.length) ? d.posters : (d.poster ? [d.poster] : []);
+    state.posterIndex = 0;
+    if (state.posters[0] || d.poster) $("posterUrl").value = state.posters[0] || d.poster;
     status.textContent = "TMDB loaded OK";
     render();
   } catch (err) {

@@ -24,16 +24,6 @@
       </label>
       <button class="btn" id="fetchBtn">Fetch review</button>
       <div id="fetchStatus" class="status"></div>
-      <div class="backdrop-bar" id="backdropBar" hidden>
-        <div class="backdrop-row">
-          <span class="backdrop-label" id="backdropLabel">Backdrop</span>
-          <div class="backdrop-actions">
-            <button type="button" class="bd-btn" id="backdropPrev" title="Previous backdrop (←)" aria-label="Previous backdrop">&lsaquo;</button>
-            <button type="button" class="bd-btn" id="backdropNext" title="Next backdrop (→)" aria-label="Next backdrop">&rsaquo;</button>
-          </div>
-        </div>
-        <div class="backdrop-hint">Scroll on the card or press &larr; &rarr; to switch</div>
-      </div>
       <details class="manual-entry" id="manualEntry">
         <summary>Enter details manually</summary>
         <div class="manual-fields" id="hiddenFields">
@@ -63,6 +53,26 @@
     </section>
     <section class="panel">
       <h2>03 &middot; Style</h2>
+      <div class="backdrop-bar" id="backdropBar" hidden>
+        <div class="backdrop-row">
+          <span class="backdrop-label" id="backdropLabel">Backdrop</span>
+          <div class="backdrop-actions">
+            <button type="button" class="bd-btn" id="backdropPrev" title="Previous backdrop (←)" aria-label="Previous backdrop">&lsaquo;</button>
+            <button type="button" class="bd-btn" id="backdropNext" title="Next backdrop (→)" aria-label="Next backdrop">&rsaquo;</button>
+          </div>
+        </div>
+        <div class="backdrop-hint">Scroll on the card or press &larr; &rarr; to switch</div>
+      </div>
+      <div class="backdrop-bar poster-bar" id="posterBar">
+        <div class="backdrop-row">
+          <span class="backdrop-label" id="posterLabel">Poster <b>none</b></span>
+          <div class="backdrop-actions">
+            <button type="button" class="bd-btn" id="posterPrev" title="Previous poster" aria-label="Previous poster">&lsaquo;</button>
+            <button type="button" class="bd-btn" id="posterNext" title="Next poster" aria-label="Next poster">&rsaquo;</button>
+          </div>
+        </div>
+        <div class="backdrop-hint">Click the poster on the card or use &lsaquo; &rsaquo; to switch</div>
+      </div>
       <div class="style-grid">
         <label class="field"><span>Font</span>
           <select id="fontSel">

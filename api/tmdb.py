@@ -53,15 +53,55 @@ def lookup(title, api_key=None):
     )
     ddata = _get_json(durl)
 
-    backdrops = []
-    for b in ddata.get("images", {}).get("backdrops", [])[:6]:
-        if b.get("file_path"):
-            backdrops.append(IMAGE_BASE + "/w1280" + b["file_path"])
-    poster = IMAGE_BASE + "/w500" + ddata["poster_path"] if ddata.get("poster_path") else ""
+    # TMDB images carry no "popularity" field, so rank alternates by vote_count
+    # (most voted), with vote_average as the tie-breaker. Foreign-language images
+    # are skipped for the alternates; if that leaves nothing, keep them all.
+    def _is_english(img):
+        return img.get("iso_639_1") in (None, "", "en")
+
+    def _area(img):
+        return (img.get("width") or 0) * (img.get("height") or 0)
+
+    def _popular(lst):
+        return sorted(
+            lst,
+            key=lambda p: (p.get("vote_count") or 0, p.get("vote_average") or 0),
+            reverse=True,
+        )
+
+    images = ddata.get("images", {})
+
+    # backdrops: highest resolution first (4K before 1080p), then most voted.
+    # Original size is fetched so the 1080x1920 story crop stays sharp.
+    raw_backdrops = [b for b in images.get("backdrops", []) if b.get("file_path")]
+    en_backdrops = [b for b in raw_backdrops if _is_english(b)] or raw_backdrops
+    en_backdrops.sort(
+        key=lambda b: (_area(b), b.get("vote_count") or 0, b.get("vote_average") or 0),
+        reverse=True,
+    )
+    backdrops = [IMAGE_BASE + "/original" + b["file_path"] for b in en_backdrops[:6]]
+
+    # posters: the film's official (default) poster always comes first, then the
+    # most-voted alternates, served at w780 so the card poster stays crisp.
+    posters = []
+    seen_posters = set()
+    if ddata.get("poster_path"):
+        posters.append(IMAGE_BASE + "/w780" + ddata["poster_path"])
+        seen_posters.add(ddata["poster_path"])
+    extra_posters = [
+        p for p in images.get("posters", [])
+        if p.get("file_path") and p["file_path"] not in seen_posters
+    ]
+    en_posters = [p for p in extra_posters if _is_english(p)]
+    extra_posters = _popular(en_posters if en_posters else extra_posters)
+    for p in extra_posters[:5]:
+        posters.append(IMAGE_BASE + "/w780" + p["file_path"])
+    poster = posters[0] if posters else ""
     return {
-        "backdrop": (IMAGE_BASE + "/w1280" + ddata["backdrop_path"]) if ddata.get("backdrop_path") else "",
+        "backdrop": (IMAGE_BASE + "/original" + ddata["backdrop_path"]) if ddata.get("backdrop_path") else "",
         "backdrops": backdrops,
         "poster": poster,
+        "posters": posters,
         "director": next(
             (c["name"] for c in ddata.get("credits", {}).get("crew", []) if c.get("job") == "Director"),
             "",
