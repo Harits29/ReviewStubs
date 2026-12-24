@@ -453,6 +453,10 @@ function render() {
   ).join("");
   stack.querySelectorAll(".story-inner").forEach(styleCardVars);
   stack.querySelectorAll(".story").forEach(card => { fitCardTitle(card); fitPosterTitle(card); });
+  const dlBtn = $("downloadBtn");
+  if (dlBtn) dlBtn.innerHTML = total > 1
+    ? "Download " + total + " cards (ZIP) &middot; 1080&times;1920"
+    : "Download PNG &middot; 1080&times;1920";
   applyPreviewScale();
   updateBackdropUI();
   applyDuotone(pickBackdrop(d), seq);
@@ -550,6 +554,299 @@ document.querySelectorAll(".tpl").forEach(btn => {
     render();
   });
 });
+/* ---------- color fields: trigger buttons + custom retro popover picker ---------- */
+const COLOR_PALETTE = [
+  { name: "Mustard", hex: "#e7b33c" }, { name: "Amber", hex: "#f0c24b" }, { name: "Red", hex: "#d94f30" }, { name: "Teal", hex: "#2c8c7f" },
+  { name: "Blue", hex: "#3b82f6" }, { name: "Purple", hex: "#8b5cf6" }, { name: "Green", hex: "#22c55e" }, { name: "Pink", hex: "#ec4899" },
+  { name: "Orange", hex: "#f97316" }, { name: "Navy", hex: "#0a1a2e" }, { name: "Ink", hex: "#12100e" }, { name: "Black", hex: "#000000" },
+  { name: "Brown", hex: "#65544a" }, { name: "Cream", hex: "#f2ede4" }, { name: "Paper", hex: "#fffaf0" }, { name: "White", hex: "#ffffff" }
+];
+const COLOR_FIELDS = {
+  accentColor: { key: "accent", trigger: "accentColorBtn", chip: "accentChip", code: "accentCode", label: "Accent color" },
+  bgColor:     { key: "bg",     trigger: "bgColorBtn",     chip: "bgChip",     code: "bgCode",     label: "Background" },
+  textColor:   { key: "text",   trigger: "textColorBtn",   chip: "textChip",   code: "textCode",   label: "Text color" }
+};
+const picker = { open: false, inputId: "", h: 0, s: 100, v: 100 };
+function normalizeHex(v) {
+  let s = String(v || "").trim().replace(/^#/, "");
+  if (/^[0-9a-f]{3}$/i.test(s)) s = s.split("").map(ch => ch + ch).join("");
+  return /^[0-9a-f]{6}$/i.test(s) ? "#" + s.toLowerCase() : "";
+}
+function cpHexToRgb(hex) {
+  const s = normalizeHex(hex) || "#000000";
+  return { r: parseInt(s.slice(1, 3), 16), g: parseInt(s.slice(3, 5), 16), b: parseInt(s.slice(5, 7), 16) };
+}
+function rgbToHsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  if (d) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return { h, s: max ? (d / max) * 100 : 0, v: max * 100 };
+}
+function hsvToRgb(h, s, v) {
+  s /= 100; v /= 100;
+  const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c;
+  let r = 0, g = 0, b = 0;
+  if (h < 60) { r = c; g = x; }
+  else if (h < 120) { r = x; g = c; }
+  else if (h < 180) { g = c; b = x; }
+  else if (h < 240) { g = x; b = c; }
+  else if (h < 300) { r = x; b = c; }
+  else { r = c; b = x; }
+  return { r: Math.round((r + m) * 255), g: Math.round((g + m) * 255), b: Math.round((b + m) * 255) };
+}
+function hsvToHex(h, s, v) {
+  const { r, g, b } = hsvToRgb(h, s, v);
+  return "#" + [r, g, b].map(n => n.toString(16).padStart(2, "0")).join("");
+}
+function syncColorUI(inputId) {
+  const cfg = COLOR_FIELDS[inputId];
+  if (!cfg) return;
+  const val = normalizeHex(state[cfg.key]) || "#000000";
+  const inp = $(inputId);
+  if (inp) inp.value = val;
+  const chip = $(cfg.chip);
+  if (chip) chip.style.setProperty("--sw", val);
+  const code = $(cfg.code);
+  if (code) code.textContent = val.toUpperCase();
+}
+function syncAllColorUI() { Object.keys(COLOR_FIELDS).forEach(syncColorUI); }
+
+let colorRenderRaf = 0;
+function scheduleColorRender() {
+  if (colorRenderRaf) return;
+  colorRenderRaf = requestAnimationFrame(() => { colorRenderRaf = 0; render(); });
+}
+function setPickerFromHex(hex) {
+  const { r, g, b } = cpHexToRgb(hex);
+  const hsv = rgbToHsv(r, g, b);
+  if (hsv.s > 0.5) picker.h = hsv.h; // keep current hue when the picked color is gray
+  picker.s = hsv.s;
+  picker.v = hsv.v;
+}
+function updatePickerUI(keepHex) {
+  const hex = hsvToHex(picker.h, picker.s, picker.v);
+  $("cpSv").style.background =
+    "linear-gradient(to top, #000, rgba(0,0,0,0)), linear-gradient(to right, #fff, rgba(255,255,255,0)), hsl(" +
+    picker.h + ",100%,50%)";
+  $("cpSvThumb").style.left = picker.s + "%";
+  $("cpSvThumb").style.top = (100 - picker.v) + "%";
+  $("cpHueThumb").style.left = (picker.h / 360 * 100) + "%";
+  $("cpPreview").style.background = hex;
+  if (!keepHex) {
+    $("cpHex").value = hex.toUpperCase();
+    $("cpHex").classList.remove("invalid");
+  }
+  document.querySelectorAll("#cpSwatches .cp-swatch").forEach(b => {
+    const active = (b.dataset.color || "").toLowerCase() === hex;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+}
+function applyPickerColor(hex) {
+  const cfg = COLOR_FIELDS[picker.inputId];
+  if (!cfg) return;
+  state[cfg.key] = hex;
+  syncColorUI(picker.inputId);
+  syncPresetUI();
+  scheduleColorRender();
+}
+function closeColorPicker() {
+  if (!picker.open) return;
+  const prev = COLOR_FIELDS[picker.inputId];
+  const trig = prev && $(prev.trigger);
+  if (trig) trig.setAttribute("aria-expanded", "false");
+  picker.open = false;
+  picker.inputId = "";
+  $("colorPopover").hidden = true;
+  $("cpHex").classList.remove("invalid");
+}
+function positionColorPicker() {
+  if (!picker.open) return;
+  const pop = $("colorPopover");
+  const cfg = COLOR_FIELDS[picker.inputId];
+  const trig = cfg && $(cfg.trigger);
+  if (!trig) return;
+  const r = trig.getBoundingClientRect();
+  const pw = pop.offsetWidth, ph = pop.offsetHeight;
+  const left = Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - pw - 8));
+  let top = r.bottom + 8;
+  if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 8);
+  pop.style.left = left + "px";
+  pop.style.top = top + "px";
+}
+function openColorPicker(inputId) {
+  const cfg = COLOR_FIELDS[inputId];
+  if (!cfg) return;
+  if (picker.open && picker.inputId === inputId) { closeColorPicker(); return; }
+  if (picker.open) closeColorPicker();
+  picker.open = true;
+  picker.inputId = inputId;
+  setPickerFromHex(state[cfg.key]);
+  $("cpTitle").textContent = cfg.label;
+  $("cpHex").classList.remove("invalid");
+  $("colorPopover").hidden = false;
+  $(cfg.trigger)?.setAttribute("aria-expanded", "true");
+  updatePickerUI(false);
+  positionColorPicker();
+}
+function bindPickerDrag(el, onMove) {
+  el.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    if (el.setPointerCapture) el.setPointerCapture(e.pointerId);
+    onMove(e);
+    const move = ev => onMove(ev);
+    const end = ev => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", end);
+      el.removeEventListener("pointercancel", end);
+      if (el.releasePointerCapture && e.pointerId != null) {
+        try { el.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      }
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
+  });
+}
+function buildColorPicker() {
+  const wrap = $("cpSwatches");
+  COLOR_PALETTE.forEach(c => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "cp-swatch";
+    b.dataset.color = c.hex;
+    b.style.setProperty("--sw", c.hex);
+    b.title = c.name;
+    b.setAttribute("aria-label", c.name);
+    b.setAttribute("aria-pressed", "false");
+    b.addEventListener("click", () => {
+      setPickerFromHex(c.hex);
+      updatePickerUI(false);
+      applyPickerColor(c.hex);
+    });
+    wrap.appendChild(b);
+  });
+  Object.entries(COLOR_FIELDS).forEach(([inputId, cfg]) => {
+    $(cfg.trigger)?.addEventListener("click", e => {
+      e.stopPropagation();
+      openColorPicker(inputId);
+    });
+  });
+  $("cpClose").addEventListener("click", closeColorPicker);
+  $("cpHex").addEventListener("input", e => {
+    const hex = normalizeHex(e.target.value);
+    if (!hex) { e.target.classList.add("invalid"); return; }
+    e.target.classList.remove("invalid");
+    setPickerFromHex(hex);
+    updatePickerUI(true);
+    applyPickerColor(hex);
+  });
+  $("cpHex").addEventListener("change", e => {
+    const hex = normalizeHex(e.target.value);
+    if (!hex) { updatePickerUI(false); return; }
+    setPickerFromHex(hex);
+    updatePickerUI(false);
+    applyPickerColor(hex);
+  });
+  bindPickerDrag($("cpSv"), e => {
+    const r = $("cpSv").getBoundingClientRect();
+    const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    picker.s = x * 100;
+    picker.v = (1 - y) * 100;
+    updatePickerUI(false);
+    applyPickerColor(hsvToHex(picker.h, picker.s, picker.v));
+  });
+  bindPickerDrag($("cpHue"), e => {
+    const r = $("cpHue").getBoundingClientRect();
+    const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    picker.h = x * 360;
+    updatePickerUI(false);
+    applyPickerColor(hsvToHex(picker.h, picker.s, picker.v));
+  });
+  document.addEventListener("pointerdown", e => {
+    if (!picker.open) return;
+    if ($("colorPopover").contains(e.target)) return;
+    if (e.target.closest && e.target.closest(".color-trigger")) return;
+    closeColorPicker();
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || !picker.open) return;
+    const cfg = COLOR_FIELDS[picker.inputId];
+    const trig = cfg && $(cfg.trigger);
+    closeColorPicker();
+    if (trig) trig.focus();
+  });
+  window.addEventListener("resize", closeColorPicker);
+  window.addEventListener("scroll", e => {
+    if (picker.open && !$("colorPopover").contains(e.target)) closeColorPicker();
+  }, true);
+}
+buildColorPicker();
+syncAllColorUI();
+
+/* ---------- duotone color presets (background + accent + text together) ---------- */
+const DUOTONE_PRESETS = [
+  { name: "Noir Gold",      bg: "#12100e", accent: "#f0c24b", text: "#f2ede4" },
+  { name: "Crimson Night",  bg: "#2a0f0e", accent: "#e65a3a", text: "#fdece2" },
+  { name: "Midnight Blue",  bg: "#0a1a2e", accent: "#f4f1ea", text: "#f4f1ea" },
+  { name: "Teal Mint",      bg: "#0f2a28", accent: "#5fd3c4", text: "#f1f7f3" },
+  { name: "Sunset Ember",   bg: "#2a1210", accent: "#ff8a3d", text: "#fdece2" },
+  { name: "Violet Dusk",    bg: "#1c1233", accent: "#b794f6", text: "#f3ecff" },
+  { name: "Sepia Dusk",     bg: "#2a1f14", accent: "#c9965a", text: "#f4e8d4" },
+  { name: "Mono Ink",       bg: "#0b0b0b", accent: "#ffffff", text: "#e8e8e8" }
+];
+function presetKey(bg, accent, text) { return (bg + accent + text).toLowerCase(); }
+function syncPresetUI() {
+  const wrap = $("duotonePresets");
+  if (!wrap) return;
+  const cur = presetKey(state.bg, state.accent, state.text);
+  wrap.querySelectorAll(".preset").forEach(b => {
+    const active = b.dataset.colors === cur;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+}
+function buildDuotonePresets() {
+  const wrap = $("duotonePresets");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+  DUOTONE_PRESETS.forEach(p => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "preset";
+    b.dataset.colors = presetKey(p.bg, p.accent, p.text);
+    b.style.setProperty("--p-bg", p.bg);
+    b.style.setProperty("--p-accent", p.accent);
+    b.style.setProperty("--p-text", p.text);
+    b.title = p.name + " — " + p.accent + " on " + p.bg;
+    b.setAttribute("aria-label", p.name + " duotone preset");
+    b.setAttribute("aria-pressed", "false");
+    const chip = document.createElement("span");
+    chip.className = "preset-chip";
+    chip.setAttribute("aria-hidden", "true");
+    const name = document.createElement("span");
+    name.className = "preset-name";
+    name.textContent = p.name;
+    b.append(chip, name);
+    b.addEventListener("click", () => {
+      state.bg = p.bg; state.accent = p.accent; state.text = p.text;
+      syncAllColorUI();
+      syncPresetUI();
+      render();
+    });
+    wrap.appendChild(b);
+  });
+  syncPresetUI();
+}
+buildDuotonePresets();
 function applyDefaults() {
   const def = state.defaults[state.tpl];
   state.font = def.font;
@@ -560,13 +857,12 @@ function applyDefaults() {
   $("accentColor").value = def.accent;
   $("bgColor").value = def.bg;
   $("textColor").value = def.text;
+  syncAllColorUI();
+  syncPresetUI();
   if ($("filterStrength")) { $("filterStrength").value = state.duotone; $("filterVal").textContent = state.duotone + "%"; }
   if ($("blurStrength")) { $("blurStrength").value = state.blur; $("blurVal").textContent = state.blur + "px"; }
 }
 $("fontSel").addEventListener("input", e => { state.font = e.target.value; render(); });
-$("accentColor").addEventListener("input", e => { state.accent = e.target.value; render(); });
-$("bgColor").addEventListener("input", e => { state.bg = e.target.value; render(); });
-$("textColor").addEventListener("input", e => { state.text = e.target.value; render(); });
 let duoDebounce = 0;
 $("filterStrength")?.addEventListener("input", e => {
   state.duotone = parseInt(e.target.value, 10) || 0;
@@ -769,68 +1065,161 @@ async function bakeBackdrop(dataUrl, filterCss, scale, posY) {
   ctx.drawImage(img, dx, dy, dw, dh);
   return c.toDataURL("image/jpeg", 0.92);
 }
+/* ---------- tiny store-only ZIP writer (PNG data is already compressed) ---------- */
+const CRC32_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = CRC32_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function makeZip(files) {
+  const enc = new TextEncoder();
+  const now = new Date();
+  const time = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) | ((now.getSeconds() >> 1) & 31);
+  const date = (((now.getFullYear() - 1980) & 127) << 9) | (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
+  let offset = 0;
+  const entries = files.map(f => {
+    const name = enc.encode(f.name);
+    const e = { name, data: f.data, crc: crc32(f.data), offset };
+    offset += 30 + name.length + f.data.length;
+    return e;
+  });
+  const parts = [];
+  for (const e of entries) {
+    const h = new Uint8Array(30 + e.name.length);
+    const v = new DataView(h.buffer);
+    v.setUint32(0, 0x04034b50, true);
+    v.setUint16(4, 20, true);
+    v.setUint16(8, 0, true);              // stored (no compression)
+    v.setUint16(10, time, true);
+    v.setUint16(12, date, true);
+    v.setUint32(14, e.crc, true);
+    v.setUint32(18, e.data.length, true);
+    v.setUint32(22, e.data.length, true);
+    v.setUint16(26, e.name.length, true);
+    h.set(e.name, 30);
+    parts.push(h, e.data);
+  }
+  const cdStart = offset;
+  let cdSize = 0;
+  for (const e of entries) {
+    const cd = new Uint8Array(46 + e.name.length);
+    const v = new DataView(cd.buffer);
+    v.setUint32(0, 0x02014b50, true);
+    v.setUint16(4, 20, true);
+    v.setUint16(6, 20, true);
+    v.setUint16(10, 0, true);
+    v.setUint16(12, time, true);
+    v.setUint16(14, date, true);
+    v.setUint32(16, e.crc, true);
+    v.setUint32(20, e.data.length, true);
+    v.setUint32(24, e.data.length, true);
+    v.setUint16(28, e.name.length, true);
+    v.setUint32(42, e.offset, true);
+    cd.set(e.name, 46);
+    parts.push(cd);
+    cdSize += cd.length;
+  }
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, cdStart, true);
+  parts.push(eocd);
+  return new Blob(parts, { type: "application/zip" });
+}
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.download = filename;
+  a.href = url;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
 $("downloadBtn").addEventListener("click", async () => {
-  // export every card in the stack (page 1, page 2, ...) as separate PNGs
+  // export every card in the stack; multiple pages are bundled into one ZIP because
+  // browsers block more than one automatic download triggered by a single click
   const cards = [...$("storyStack").querySelectorAll(".story")];
   const stamp = Date.now();
+  const outputs = [];
   // export at native size: undo the preview-only shrink while capturing
   const stackPrevTransform = $("storyStack").style.transform;
   $("storyStack").style.transform = "none";
-  for (let i = 0; i < cards.length; i++) {
-    const card = cards[i];
-    // html2canvas re-requests remote images with CORS; a cached non-CORS response
-    // can make it drop the backdrop/poster. Fetch them ourselves as data URLs and
-    // swap them into the cloned card so the export always matches the preview.
-    const inlined = new Map();
-    const bgEl = card.querySelector(".sc-bg");
-    const bgUrl = bgUrlOf(bgEl);
-    let bakedBg = false;
-    if (bgUrl) {
-      const data = await urlToDataUrl(bgUrl);
-      if (data) inlined.set(bgUrl, data);
-      const bgCs = bgEl ? getComputedStyle(bgEl) : null;
-      const filterCss = bgCs ? bgCs.filter : "none";
-      const blurPx = parseFloat((filterCss.match(/blur\(([\d.]+)px\)/) || [])[1]) || 0;
-      const src = inlined.get(bgUrl) || bgUrl;
-      if (blurPx > 0 && src) {
-        const m = (bgCs.transform || "").match(/matrix\(([^,]+)/);
-        const bgScale = m ? parseFloat(m[1]) || 1 : 1;
-        const yRaw = bgCs.backgroundPositionY || "50%";
-        const posY = yRaw.endsWith("%") ? parseFloat(yRaw) / 100 : 0.5;
-        const baked = await bakeBackdrop(src, filterCss, bgScale, posY);
-        if (baked) { inlined.set(bgUrl, baked); bakedBg = true; }
+  try {
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i];
+      // html2canvas re-requests remote images with CORS; a cached non-CORS response
+      // can make it drop the backdrop/poster. Fetch them ourselves as data URLs and
+      // swap them into the cloned card so the export always matches the preview.
+      const inlined = new Map();
+      const bgEl = card.querySelector(".sc-bg");
+      const bgUrl = bgUrlOf(bgEl);
+      let bakedBg = false;
+      if (bgUrl) {
+        const data = await urlToDataUrl(bgUrl);
+        if (data) inlined.set(bgUrl, data);
+        const bgCs = bgEl ? getComputedStyle(bgEl) : null;
+        const filterCss = bgCs ? bgCs.filter : "none";
+        const blurPx = parseFloat((filterCss.match(/blur\(([\d.]+)px\)/) || [])[1]) || 0;
+        const src = inlined.get(bgUrl) || bgUrl;
+        if (blurPx > 0 && src) {
+          const m = (bgCs.transform || "").match(/matrix\(([^,]+)/);
+          const bgScale = m ? parseFloat(m[1]) || 1 : 1;
+          const yRaw = bgCs.backgroundPositionY || "50%";
+          const posY = yRaw.endsWith("%") ? parseFloat(yRaw) / 100 : 0.5;
+          const baked = await bakeBackdrop(src, filterCss, bgScale, posY);
+          if (baked) { inlined.set(bgUrl, baked); bakedBg = true; }
+        }
       }
+      for (const img of card.querySelectorAll("img")) {
+        if (/^https?:/i.test(img.src) && !inlined.has(img.src)) {
+          const data = await urlToDataUrl(img.src);
+          if (data) inlined.set(img.src, data);
+        }
+      }
+      const canvas = await html2canvas(card, {
+        scale: 1920 / card.offsetHeight,
+        useCORS: true, backgroundColor: null, logging: false,
+        onclone: (doc) => {
+          const cloned = doc.getElementById(card.id);
+          if (!cloned) return;
+          const cbg = cloned.querySelector(".sc-bg");
+          const curl = bgUrlOf(cbg);
+          if (curl && inlined.has(curl)) cbg.style.backgroundImage = 'url("' + inlined.get(curl) + '")';
+          if (cbg && bakedBg) { cbg.style.filter = "none"; cbg.style.transform = "none"; }
+          cloned.querySelectorAll("img").forEach(img => {
+            const src = img.getAttribute("src");
+            if (src && inlined.has(src)) img.setAttribute("src", inlined.get(src));
+          });
+        }
+      });
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+      outputs.push({
+        name: "reviewstubs-" + stamp + (cards.length > 1 ? "-" + (i + 1) : "") + ".png",
+        data: new Uint8Array(await blob.arrayBuffer())
+      });
     }
-    for (const img of card.querySelectorAll("img")) {
-      if (/^https?:/i.test(img.src) && !inlined.has(img.src)) {
-        const data = await urlToDataUrl(img.src);
-        if (data) inlined.set(img.src, data);
-      }
-    }
-    const canvas = await html2canvas(card, {
-      scale: 1920 / card.offsetHeight,
-      useCORS: true, backgroundColor: null, logging: false,
-      onclone: (doc) => {
-        const cloned = doc.getElementById(card.id);
-        if (!cloned) return;
-        const cbg = cloned.querySelector(".sc-bg");
-        const curl = bgUrlOf(cbg);
-        if (curl && inlined.has(curl)) cbg.style.backgroundImage = 'url("' + inlined.get(curl) + '")';
-        if (cbg && bakedBg) { cbg.style.filter = "none"; cbg.style.transform = "none"; }
-        cloned.querySelectorAll("img").forEach(img => {
-          const src = img.getAttribute("src");
-          if (src && inlined.has(src)) img.setAttribute("src", inlined.get(src));
-        });
-      }
-    });
-    const a = document.createElement("a");
-    a.download = "reviewstubs-" + stamp + (cards.length > 1 ? "-" + (i + 1) : "") + ".png";
-    a.href = canvas.toDataURL("image/png");
-    a.click();
-    await new Promise(r => setTimeout(r, 250)); // let the browser start each download before the next
+  } finally {
+    $("storyStack").style.transform = stackPrevTransform;
+    applyPreviewScale();
   }
-  $("storyStack").style.transform = stackPrevTransform;
-  applyPreviewScale();
+  if (outputs.length === 1) {
+    saveBlob(new Blob([outputs[0].data], { type: "image/png" }), outputs[0].name);
+  } else if (outputs.length > 1) {
+    saveBlob(makeZip(outputs), "reviewstubs-" + stamp + ".zip");
+  }
 });
 async function fetchTMDB(forcedTitle) {
   const status = $("fetchStatus");
