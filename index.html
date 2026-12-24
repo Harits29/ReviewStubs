@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StoryCard - Letterboxd review to Instagram story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;700&family=Montserrat:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Bebas+Neue&family=Raleway:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-dot"></span> StoryCard</div>
+  <div class="topbar-sub">Letterboxd review to Instagram story</div>
+</header>
+<main class="layout">
+  <aside class="controls">
+    <section class="panel">
+      <h2>1 &middot; Review</h2>
+      <label class="field"><span>Letterboxd review link</span>
+        <input type="url" id="lbUrl" placeholder="https://letterboxd.com/username/review/...">
+      </label>
+      <button class="btn" id="fetchBtn">Fetch review</button>
+      <div id="fetchStatus" class="status"></div>
+      <div class="backdrop-bar" id="backdropBar" hidden>
+        <div class="backdrop-row">
+          <span class="backdrop-label" id="backdropLabel">Backdrop</span>
+          <div class="backdrop-actions">
+            <button type="button" class="bd-btn" id="backdropPrev" title="Previous backdrop (←)" aria-label="Previous backdrop">&lsaquo;</button>
+            <button type="button" class="bd-btn" id="backdropNext" title="Next backdrop (→)" aria-label="Next backdrop">&rsaquo;</button>
+          </div>
+        </div>
+        <div class="backdrop-hint">Scroll on the card or press &larr; &rarr; to switch</div>
+      </div>
+      <details class="manual-entry" id="manualEntry">
+        <summary>Enter details manually</summary>
+        <div class="manual-fields" id="hiddenFields">
+          <label class="field"><span>Movie title</span><input type="text" id="movieTitle" placeholder="e.g. Inception"></label>
+          <label class="field"><span>Review text</span><textarea id="reviewText" rows="6" placeholder="Paste or write your review here..."></textarea></label>
+          <label class="field"><span>Rating</span><input type="number" id="rating" step="0.1" placeholder="e.g. 4.5"></label>
+          <label class="field"><span>Poster URL</span><input type="url" id="posterUrl" placeholder="https://image.tmdb.org/..."></label>
+          <label class="field"><span>Username</span><input type="text" id="username" placeholder="Letterboxd username"></label>
+          <label class="field"><span>Backdrop URL</span><input type="url" id="backdropUrl" placeholder="https://image.tmdb.org/..."></label>
+          <label class="field"><span>Director</span><input type="text" id="director" placeholder="e.g. Christopher Nolan"></label>
+          <label class="field"><span>Year</span><input type="text" id="year" placeholder="e.g. 2010"></label>
+          <label class="field"><span>Origin</span><input type="text" id="origin" placeholder="e.g. US, GB"></label>
+          <label class="field"><span>Cast (comma separated)</span><input type="text" id="castList" placeholder="e.g. Leonardo DiCaprio, Joseph Gordon-Levitt"></label>
+        </div>
+      </details>
+    </section>
+    <section class="panel">
+      <h2>2 &middot; Template</h2>
+      <div class="templates" id="templatePicker">
+        <button class="tpl active" data-tpl="cinematic"><span class="tpl-thumb tpl-cinematic"></span> Design 1</button>
+        <button class="tpl" data-tpl="editorial"><span class="tpl-thumb tpl-editorial"></span> Design 2</button>
+        <button class="tpl" data-tpl="noir"><span class="tpl-thumb tpl-noir"></span> Design 3</button>
+        <button class="tpl" data-tpl="poster"><span class="tpl-thumb tpl-poster"></span> Design 4</button>
+        <button class="tpl" data-tpl="editorial2"><span class="tpl-thumb tpl-editorial2"></span> Design 5</button>
+        <button class="tpl" data-tpl="classic"><span class="tpl-thumb tpl-classic"></span> Design 6</button>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>3 &middot; Style</h2>
+      <div class="style-grid">
+        <label class="field"><span>Font</span>
+          <select id="fontSel">
+            <option value="'Space Grotesk', sans-serif">Space Grotesk</option>
+            <option value="'EB Garamond', serif">EB Garamond</option>
+            <option value="'Inter', sans-serif">Inter</option>
+            <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
+            <option value="'Montserrat', sans-serif">Montserrat</option>
+            <option value="'Oswald', sans-serif">Oswald</option>
+            <option value="'Lora', serif">Lora</option>
+            <option value="'Bebas Neue', sans-serif">Bebas Neue</option>
+            <option value="'Raleway', sans-serif">Raleway</option>
+          </select>
+        </label>
+        <label class="field"><span>Accent color</span><input type="color" id="accentColor" value="#f0c24b"></label>
+        <label class="field"><span>Background</span><input type="color" id="bgColor" value="#12100e"></label>
+        <label class="field"><span>Text color</span><input type="color" id="textColor" value="#f2ede4"></label>
+      </div>
+      <label class="field slider-field"><span>Filter strength <b id="filterVal">100%</b></span>
+        <input type="range" id="filterStrength" min="0" max="100" step="1" value="100">
+      </label>
+      <p class="hint filter-hint">Duotone filter &mdash; shadows use Background, highlights use Accent color.</p>
+      <button class="btn ghost" id="resetStyle">Reset colors &amp; font</button>
+    </section>
+    <section class="panel">
+      <h2>4 &middot; Export</h2>
+      <button class="btn primary" id="downloadBtn">Download 1080x1920 PNG</button>
+      <p class="hint">Tip: paste the Letterboxd link once hosted. Locally you can paste your review text manually.</p>
+    </section>
+  </aside>
+  <section class="stage">
+    <div class="story-wrap">
+      <div class="story-stack" id="storyStack"></div>
+    </div>
+  </section>
+</main>
+<!-- offscreen card used to measure how much review text fits per card -->
+<div class="story story-measure" id="storyMeasure" aria-hidden="true"><div class="story-inner" id="measureInner"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

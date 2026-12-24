@@ -1,0 +1,704 @@
+/* =============================================== */
+/* STORYCARD — UI chrome + 5 card templates        */
+/* Preview 405x720 · export 1080x1920 (x2.67)      */
+/* =============================================== */
+
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+    --ink:#e8e4db;
+    --bg:#0c0b0a;
+    --panel:#161412;
+    --line:#2a2620;
+    --accent:#f0c24b;
+    --muted:#9a927f;
+}
+
+body { background:var(--bg); color:var(--ink); font-family:'Inter',sans-serif; min-height:100vh; }
+
+/* ---------- top bar & layout ---------- */
+.topbar { display:flex; align-items:baseline; gap:14px; padding:18px 28px; border-bottom:1px solid var(--line); }
+.brand { font-family:'Space Grotesk'; font-weight:700; font-size:21px; letter-spacing:-.5px; }
+.brand-dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--accent); margin-right:8px; }
+.topbar-sub { color:var(--muted); font-size:13px; }
+
+.layout { display:grid; grid-template-columns:430px 1fr; min-height:calc(100vh - 57px); }
+.controls { padding:24px 28px 44px; border-right:1px solid var(--line); overflow-y:auto; max-height:calc(100vh - 57px); }
+.stage { display:flex; align-items:flex-start; justify-content:center; padding:48px; overflow-y:auto; background:radial-gradient(ellipse at 50% 35%, #1a1713 0%, #0c0b0a 70%); }
+
+/* ---------- panels & form controls ---------- */
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px 20px; margin-bottom:16px; }
+.panel h2 { font-family:'Space Grotesk'; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:1.6px; color:var(--muted); margin-bottom:14px; }
+
+.field { display:block; margin-bottom:12px; }
+.field span { display:block; font-size:11.5px; letter-spacing:.4px; color:var(--muted); margin-bottom:5px; }
+.style-grid .field { margin-bottom:10px; }
+
+.controls input[type="text"], .controls input[type="url"], .controls input[type="number"],
+.controls textarea, .controls select {
+    width:100%; background:#0d0c0a; border:1px solid var(--line); border-radius:8px;
+    color:var(--ink); font-family:'Inter',sans-serif; font-size:13.5px; padding:9px 11px;
+    outline:none; transition:border-color .15s;
+}
+.controls input:focus, .controls textarea:focus, .controls select:focus { border-color:var(--accent); }
+.controls textarea { min-height:74px; resize:vertical; line-height:1.5; }
+.controls input[type="color"] { width:100%; height:34px; padding:3px; background:#0d0c0a; border:1px solid var(--line); border-radius:8px; cursor:pointer; }
+
+/* duotone filter strength slider */
+.slider-field { margin:4px 0 4px; }
+.slider-field span { display:flex; justify-content:space-between; align-items:baseline; }
+.slider-field b { color:var(--ink); font-family:'JetBrains Mono',monospace; font-weight:700; font-size:11px; }
+.controls input[type="range"] { -webkit-appearance:none; appearance:none; display:block; width:100%; height:4px; padding:0; border:none; border-radius:2px; background:#2a2620; outline:none; cursor:pointer; }
+.controls input[type="range"]::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:14px; height:14px; border-radius:50%; background:var(--accent); border:2px solid #0d0c0a; box-shadow:0 0 0 1px var(--accent); cursor:pointer; }
+.controls input[type="range"]::-moz-range-thumb { width:12px; height:12px; border-radius:50%; background:var(--accent); border:2px solid #0d0c0a; cursor:pointer; }
+.filter-hint { margin:0 0 2px; }
+.controls input::placeholder, .controls textarea::placeholder { color:#5c5546; }
+
+/* backdrop switcher (shown once TMDB returns image options) */
+.backdrop-bar { margin-top:10px; padding:8px 8px 8px 12px; background:#0d0c0a; border:1px solid var(--line); border-radius:9px; }
+.backdrop-bar[hidden] { display:none; }
+.backdrop-row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.backdrop-label { font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:1.6px; text-transform:uppercase; color:var(--muted); }
+.backdrop-label b { color:var(--ink); font-weight:700; }
+.backdrop-actions { display:flex; gap:6px; }
+.bd-btn { width:28px; height:28px; display:flex; align-items:center; justify-content:center; padding:0 0 2px; border-radius:7px; border:1px solid var(--line); background:#1d1a15; color:var(--ink); font-family:'Inter',sans-serif; font-size:24px; line-height:1; cursor:pointer; transition:border-color .15s, background .15s; }
+.bd-btn:hover { border-color:var(--accent); background:#242019; }
+.bd-btn:active { transform:translateY(1px); }
+.backdrop-hint { font-size:11px; color:#6f6858; margin-top:6px; line-height:1.3; }
+
+/* manual-entry fields under the fetch box */
+.manual-entry { margin-top:14px; padding-top:12px; border-top:1px dashed var(--line); }
+.manual-entry summary { cursor:pointer; list-style:none; display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:600; color:var(--muted); user-select:none; }
+.manual-entry summary::-webkit-details-marker { display:none; }
+.manual-entry summary::before { content:"\25B8"; font-size:11px; transition:transform .15s ease; }
+.manual-entry[open] summary::before { content:"\25BE"; }
+.manual-entry summary:hover { color:var(--text, #f2ede4); }
+.hidden-fields { margin-top:12px; display:grid; gap:10px; }
+
+/* ---------- buttons & status ---------- */
+.btn { display:block; width:100%; font-family:'Space Grotesk'; font-weight:700; font-size:12.5px; letter-spacing:.7px; text-transform:uppercase; padding:11px 14px; margin-top:10px; border-radius:9px; border:1px solid var(--line); background:#1d1a15; color:var(--ink); cursor:pointer; transition:filter .15s, border-color .15s, background .15s; }
+.btn:hover { border-color:#3d372c; background:#242019; }
+.btn.primary { background:var(--accent); border-color:var(--accent); color:#141210; }
+.btn.primary:hover { filter:brightness(1.08); }
+.btn.ghost { background:transparent; }
+.btn.ghost:hover { background:#1d1a15; }
+
+.status { font-size:12.5px; line-height:1.4; color:var(--muted); margin-top:8px; }
+.status.err { color:#e06c55; }
+.hint { font-size:12px; color:var(--muted); line-height:1.55; margin-top:10px; }
+
+/* ---------- template picker ---------- */
+.templates { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.tpl { display:flex; align-items:center; gap:9px; padding:8px 10px; background:#0d0c0a; border:1px solid var(--line); border-radius:9px; color:var(--muted); font-family:'Inter',sans-serif; font-size:12.5px; cursor:pointer; transition:border-color .15s, color .15s, box-shadow .15s; }
+.tpl:hover { border-color:#3d372c; color:var(--ink); }
+.tpl.active { border-color:var(--accent); color:var(--ink); box-shadow:0 0 0 1px rgba(240,194,75,.25); }
+
+.tpl-thumb { flex:none; width:26px; height:36px; border-radius:4px; border:1px solid rgba(255,255,255,.09); position:relative; overflow:hidden; }
+.tpl-thumb.tpl-cinematic { background:linear-gradient(180deg,#2a2418 0%,#12100e 70%); }
+.tpl-thumb.tpl-cinematic::after { content:''; position:absolute; left:5px; right:5px; bottom:7px; height:2px; background:var(--accent); }
+.tpl-thumb.tpl-editorial { background:#f2ede4; }
+.tpl-thumb.tpl-editorial::after { content:''; position:absolute; left:5px; right:5px; bottom:7px; height:2px; background:#c8442e; }
+.tpl-thumb.tpl-noir { background:#000; }
+.tpl-thumb.tpl-noir::after { content:''; position:absolute; left:4px; right:4px; top:8px; height:1.5px; background:#eee; }
+.tpl-thumb.tpl-poster { background:#1a1712; }
+.tpl-thumb.tpl-poster::after { content:''; position:absolute; left:7px; right:7px; top:5px; height:15px; border-radius:2px; background:#3a3428; }
+.tpl-thumb.tpl-editorial2 { background:#0a1a2e; }
+.tpl-thumb.tpl-editorial2::after { content:''; position:absolute; left:5px; right:5px; top:7px; height:1.5px; background:#f4f1ea; }
+.tpl-thumb.tpl-classic { background:#1a1712; }
+.tpl-thumb.tpl-classic::after { content:''; position:absolute; left:7px; right:7px; top:6px; height:2px; background:#f2ede4; }
+.tpl-thumb.tpl-classic::before { content:''; position:absolute; left:5px; right:5px; bottom:5px; height:1.5px; background:#f2ede4; }
+
+/* ---------- card shell ---------- */
+.story-wrap { display:flex; align-items:flex-start; justify-content:center; margin:0 auto; width:100%; overflow:hidden; }
+.story-stack { display:flex; flex:0 0 auto; flex-direction:column; align-items:center; gap:64px; transform-origin:top center; }
+.story-measure { position:absolute !important; left:-10000px; top:0; visibility:hidden; pointer-events:none; }
+/* native 9:16 story resolution: 1080x1920 CSS px (exported 1:1) */
+.story { flex:none; width:1080px; height:1920px; border-radius:48px; overflow:hidden; position:relative; box-shadow:0 80px 210px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.05); }
+.story-measure { border-radius:0; box-shadow:none; }
+.story-inner { position:absolute; inset:0; display:flex; flex-direction:column; overflow:hidden; font-family:var(--card-font,'Space Grotesk',sans-serif); color:var(--card-text,#f2ede4); }
+
+/* ---------- shared card elements ---------- */
+.sc-bg { position:absolute; inset:0; z-index:1; background-size:cover; background-position:center; }
+.sc-content { position:relative; z-index:3; display:flex; flex-direction:column; flex:0 0 60%; min-height:0; padding:107px 96px; overflow:hidden; }
+
+.sc-title { font-weight:700; line-height:1.04; letter-spacing:-1px; overflow-wrap:break-word; overflow:hidden; }
+
+/* bottom 40% of the card: the review always starts here at a fixed font size (no shrinking) */
+.sc-review-zone { position:absolute; left:0; right:0; top:60%; bottom:0; z-index:4; display:flex; flex-direction:column; padding:0 96px 112px; }
+.sc-review { flex:1 1 auto; overflow:hidden; min-height:0; width:100%; }
+/* continuation cards: review fills the entire card, top to bottom */
+.story.is-continued .sc-review-zone { top:0; padding:96px; }
+.tpl-editorial.is-continued .sc-review-zone { padding:107px; }
+.tpl-noir.is-continued .sc-review-zone { padding:101px; }
+.tpl-poster.is-continued .sc-review-zone { padding:91px; }
+.tpl-editorial2.is-continued .sc-review-zone { padding:107px 101px 107px 107px; }
+.tpl-poster.is-continued .sc-review { text-align:left; }
+.sc-shade { position:absolute; left:0; right:0; bottom:0; height:50%; z-index:2; pointer-events:none; }
+
+.sc-foot { flex:none; margin-top:22px; display:flex; justify-content:space-between; align-items:center; gap:21px; font-size:12px; letter-spacing:1px; color:var(--card-muted,#9a927f); }
+.sc-stars { color:var(--card-accent,#f0c24b); font-size:24px; letter-spacing:2px; white-space:nowrap; }
+.sc-stars:empty { display:none; }
+.star-half { position:relative; display:inline-block; }
+.star-half-fill { position:absolute; left:0; top:0; width:45%; overflow:hidden; white-space:nowrap; letter-spacing:0; }
+
+/* ---------- shared card helpers ---------- */
+.story::after { /* export-safe: keeps card bg under transparent bg layer */
+    content:""; position:absolute; inset:0; background:var(--card-bg,#12100e); z-index:0; pointer-events:none;
+}
+.story.tpl-editorial::after, .story.tpl-editorial2::after { background:var(--card-bg,#12100e); }
+
+/* =============================================== */
+/* TEMPLATE: CINEMATIC — letterboxed still frame   */
+/* =============================================== */
+.story.tpl-cinematic { background:var(--card-bg,#12100e); }
+.tpl-cinematic .sc-bg {
+    background-position:center 30%;
+}
+.tpl-cinematic .sc-bg::before {
+    /* vertical letterbox shading: heavy top & bottom, clear mid */
+    content:""; position:absolute; inset:0;
+    background:
+        linear-gradient(180deg,
+            rgba(8,7,6,.92) 0%,
+            rgba(8,7,6,.55) 22%,
+            rgba(8,7,6,.18) 45%,
+            rgba(8,7,6,.30) 62%,
+            rgba(8,7,6,.88) 82%,
+            rgba(8,7,6,.97) 100%);
+}
+.tpl-cinematic .sc-bg::after {
+    /* subtle vignette */
+    content:""; position:absolute; inset:0;
+    background:radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0,0,0,.45) 100%);
+}
+/* reference layout: title top-left, director + country/year row, star rating,
+   big empty middle, "Review" heading + serif paragraphs in the bottom 40%, footer last */
+.tpl-cinematic .sc-content {
+    padding:118px 96px 0;
+    justify-content:flex-start;
+}
+.tpl-cinematic .sc-title {
+    font-family:'EB Garamond',Georgia,serif;
+    font-weight:700; font-size:76px; line-height:1.06; letter-spacing:-.5px;
+    color:var(--card-text,#f2ede4);
+    text-shadow:0 5px 43px rgba(0,0,0,.75);
+    display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical;
+}
+.tpl-cinematic .sc-meta {
+    display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 46px;
+    margin-top:20px;
+    font-family:'Inter',sans-serif;
+    font-size:27.5px; line-height:1.3; letter-spacing:0;
+    color:rgba(var(--card-text-rgb, 242,237,228), .95);
+    text-shadow:0 3px 21px rgba(0,0,0,.75);
+}
+.tpl-cinematic .sc-meta .dir { font-weight:700; }
+.tpl-cinematic .sc-meta .oy { font-weight:400; opacity:.95; }
+.tpl-cinematic .sc-stars.sc-stars-top {
+    margin-top:24px;
+    font-family:'Inter',sans-serif;
+    font-size:46px; line-height:1; letter-spacing:5px;
+    color:var(--card-accent,#f0c24b);
+    text-shadow:0 3px 24px rgba(0,0,0,.6);
+    white-space:nowrap;
+}
+.tpl-cinematic .sc-review-zone { padding:0 96px 112px; }
+.tpl-cinematic .sc-review {
+    font-family:'EB Garamond',Georgia,serif;
+    font-size:24px; line-height:1.5; letter-spacing:.1px;
+    color:rgba(var(--card-text-rgb, 242,237,228), .94);
+    text-shadow:0 3px 27px rgba(0,0,0,.8);
+}
+.tpl-cinematic .sc-review h3 {
+    font-family:'EB Garamond',Georgia,serif;
+    font-weight:700; font-size:40px; line-height:1.1; letter-spacing:0;
+    color:var(--card-text,#f2ede4);
+    margin-bottom:20px;
+    text-shadow:0 3px 27px rgba(0,0,0,.8);
+}
+.tpl-cinematic .sc-review p { margin:0 0 30px; }
+.tpl-cinematic .sc-review p:last-child { margin-bottom:0; }
+.tpl-cinematic .sc-foot {
+    border-top:3px solid rgba(255,255,255,.5);
+    padding-top:40px;
+    font-family:'Inter',sans-serif;
+    font-weight:700;
+    font-size:24px; letter-spacing:1px; text-transform:uppercase;
+    color:rgba(255,255,255,.92);
+    text-shadow:0 3px 16px rgba(0,0,0,.8);
+}
+
+/* =============================================== */
+/* TEMPLATE: EDITORIAL — light printed page        */
+/* =============================================== */
+.story.tpl-editorial { background:var(--card-bg,#f2ede4); }
+.tpl-editorial .sc-bg::before {
+    /* wash the image almost out — it's texture, not subject */
+    content:""; position:absolute; inset:0;
+    background:rgba(var(--card-bg-rgb, 242,237,228), .84);
+}
+/* reference layout: poster left, title + director + (country year) + stars right;
+   rule then "Review" heading + serif paragraphs; footer pinned under a second rule */
+.tpl-editorial .sc-content {
+    padding:107px 96px 40px;
+    justify-content:flex-start;
+}
+.tpl-editorial:not(.is-continued) .sc-content { flex:0 0 auto; }
+.tpl-editorial .story-inner::after {
+    /* thin printed frame around the whole card */
+    content:""; position:absolute; inset:59px;
+    border:3px solid rgba(var(--card-text-rgb, 28,26,23), .30);
+    pointer-events:none; z-index:5;
+}
+.tpl-editorial .sc-head { display:flex; align-items:flex-start; gap:38px; }
+.tpl-editorial .sc-poster-wrap { flex:none; width:236px; }
+.tpl-editorial .sc-ed-poster,
+.tpl-editorial .sc-ed-poster-ph {
+    display:block; width:100%; aspect-ratio:2/3; object-fit:cover;
+    border-radius:6px; box-sizing:border-box;
+    border:3px solid rgba(var(--card-text-rgb, 28,26,23), .18);
+}
+.tpl-editorial .sc-ed-poster-ph {
+    display:flex; align-items:center; justify-content:center;
+    background:rgba(var(--card-text-rgb, 28,26,23), .08);
+    color:rgba(var(--card-text-rgb, 28,26,23), .45);
+    font-family:'Inter',sans-serif; font-size:18px; letter-spacing:2px;
+    text-transform:uppercase; text-align:center;
+}
+.tpl-editorial .sc-top { flex:1 1 auto; min-width:0; }
+.tpl-editorial .sc-title {
+    font-family:'EB Garamond',Georgia,serif;
+    font-weight:700; font-size:85px; line-height:1.04; letter-spacing:-1px;
+    color:var(--card-text,#1c1a17);
+    display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical;
+    /* room for descenders (g, y, p) so the clamp box never clips them */
+    padding-bottom:.14em;
+}
+.tpl-editorial .sc-meta {
+    display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 44px;
+    margin-top:26px;
+    font-family:'Inter',sans-serif;
+    font-size:31px; line-height:1.3; letter-spacing:0;
+    color:rgba(var(--card-text-rgb, 28,26,23), .95);
+}
+.tpl-editorial .sc-meta .dir { font-weight:700; }
+.tpl-editorial .sc-meta .oy { font-weight:400; opacity:.88; }
+.tpl-editorial .sc-stars.sc-stars-top {
+    margin-top:18px;
+    font-family:'Inter',sans-serif;
+    font-size:47px; line-height:1; letter-spacing:5px;
+    color:var(--card-accent,#c8442e);
+    white-space:nowrap;
+}
+.tpl-editorial:not(.is-continued) .sc-review-zone {
+    position:relative; top:auto; left:auto; right:auto; bottom:auto;
+    flex:1 1 auto; min-height:0; overflow:hidden; padding:40px 96px 96px;
+}
+.tpl-editorial:not(.is-continued) .sc-review-zone::before {
+    content:""; position:absolute; left:96px; right:96px; top:0; height:3px;
+    background:rgba(var(--card-text-rgb, 28,26,23), .55);
+}
+.tpl-editorial .sc-review {
+    font-family:'EB Garamond',Georgia,serif;
+    font-size:24px; line-height:1.55; letter-spacing:0;
+    color:rgba(var(--card-text-rgb, 28,26,23), .9);
+}
+.tpl-editorial .sc-review h3 {
+    font-family:'EB Garamond',Georgia,serif;
+    font-weight:700; font-size:40px; line-height:1.1; letter-spacing:0;
+    color:var(--card-text,#1c1a17);
+    margin-bottom:20px;
+}
+.tpl-editorial .sc-review p { margin:0 0 26px; }
+.tpl-editorial .sc-review p:last-child { margin-bottom:0; }
+.tpl-editorial .sc-foot {
+    border-top:3px solid rgba(var(--card-text-rgb, 28,26,23), .55);
+    padding-top:36px;
+    font-family:'Inter',sans-serif;
+    font-weight:700;
+    font-size:24px; letter-spacing:1px; text-transform:uppercase;
+    color:rgba(var(--card-text-rgb, 28,26,23), .9);
+}
+
+/* =============================================== */
+/* TEMPLATE: NOIR — high-contrast type on black    */
+/* =============================================== */
+.story.tpl-noir { background:#000; }
+.tpl-noir .sc-bg {
+    filter:blur(36px);
+    transform:scale(1.12);
+}
+.tpl-noir .sc-bg::before {
+    content:""; position:absolute; inset:0;
+    background:linear-gradient(180deg, rgba(0,0,0,.84) 0%, rgba(0,0,0,.66) 42%, rgba(0,0,0,.90) 100%);
+}
+/* reference layout: centered poster, title, director + country + year,
+   cast row and star rating in the upper 60%; "Review" heading + paragraphs
+   anchored at 60% and left-aligned inside the same side padding */
+.tpl-noir .sc-content {
+    padding:101px 101px 0;
+    justify-content:flex-start;
+}
+.tpl-noir .sc-band {
+    width:100%;
+    display:flex; flex-direction:column; align-items:center;
+    margin-bottom:0;
+    text-align:center;
+}
+.tpl-noir .sc-poster,
+.tpl-noir .sc-poster-ph {
+    display:block;
+    width:340px; max-width:100%;
+    aspect-ratio:2/3;
+    margin:39px auto 0;
+    border:1px solid rgba(255,255,255,.12);
+    border-radius:0;
+    object-fit:cover;
+    box-shadow:0 32px 80px rgba(0,0,0,.55);
+}
+.tpl-noir .sc-poster-ph {
+    display:flex; align-items:center; justify-content:center;
+    background:rgba(255,255,255,.05);
+    color:rgba(255,255,255,.45);
+    font-family:'JetBrains Mono',monospace;
+    font-size:18px; letter-spacing:2px; text-transform:uppercase;
+    box-shadow:none;
+}
+.tpl-noir .sc-title {
+    max-width:100%;
+    margin-top:24px;
+    font-size:65px; line-height:1.02; letter-spacing:-1px;
+    text-align:center;
+    text-wrap:balance;
+    color:var(--card-text,#eee);
+    display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;
+    /* room for descenders (g, y, p) so the clamp box never clips them */
+    padding-bottom:.14em;
+}
+.tpl-noir .sc-meta {
+    display:flex; flex-wrap:wrap; justify-content:center; align-items:baseline;
+    gap:4px 26px;
+    margin-top:18px;
+    font-family:'Inter',sans-serif;
+    font-size:27.5px; line-height:1.3; letter-spacing:0;
+    color:rgba(var(--card-text-rgb, 238,238,238), .94);
+    text-wrap:balance;
+}
+.tpl-noir .sc-meta .dir { font-weight:700; }
+.tpl-noir .sc-meta .oy {
+    display:inline-flex; flex-wrap:wrap; justify-content:center;
+    gap:0 12px; font-weight:400; opacity:.9;
+}
+.tpl-noir .sc-cast {
+    max-width:100%;
+    margin-top:16px;
+    font-family:'Inter',sans-serif;
+    font-weight:400;
+    font-size:24px; line-height:1.4; letter-spacing:0;
+    color:rgba(var(--card-text-rgb, 238,238,238), .86);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.tpl-noir .sc-stars.sc-stars-top {
+    margin-top:72px;
+    font-family:'Inter',sans-serif;
+    font-size:46px; line-height:1; letter-spacing:5px;
+    color:var(--card-accent,#f0c24b);
+    white-space:nowrap;
+}
+/* review sits at 60% like the reference, with real paragraph breaks and an editorial heading */
+.tpl-noir .sc-review-zone { padding:0 101px 101px; }
+.tpl-noir .sc-review {
+    font-size:24px; line-height:1.52;
+    color:rgba(255,255,255,.85);
+}
+.tpl-noir .sc-review h3 {
+    font-weight:700; font-size:40px; line-height:1.1; letter-spacing:0;
+    color:var(--card-text,#eee);
+    margin-bottom:16px;
+}
+.tpl-noir .sc-review p { margin:0 0 18px; }
+.tpl-noir .sc-review p:last-child { margin-bottom:0; }
+
+/* =============================================== */
+/* TEMPLATE: POSTER — vertical title rail + left column */
+/* =============================================== */
+.story.tpl-poster { background:var(--card-bg,#12100e); }
+.tpl-poster .sc-bg { filter:blur(36px); transform:scale(1.12); }
+.tpl-poster .sc-bg::before {
+    content:""; position:absolute; inset:0;
+    background:linear-gradient(180deg, rgba(10,9,7,.55) 0%, rgba(10,9,7,.8) 100%);
+}
+/* reference layout: poster top-left, meta + rating + "Review" + paragraphs in a
+   left column, and the title rotated 90° down a rail on the right. Padding is
+   108px left/right, 172px above the poster and 101px below the review; a 56px
+   gutter keeps the review column clear of the title. */
+.tpl-poster .sc-content {
+    flex:none;
+    display:block;
+    padding:172px 308px 0 108px;
+    overflow:visible;
+}
+.tpl-poster .sc-band {
+    width:100%;
+    display:flex; flex-direction:column; align-items:flex-start;
+}
+.tpl-poster .sc-poster,
+.tpl-poster .sc-poster-ph {
+    display:block;
+    flex:none;
+    width:370px; max-width:100%;
+    aspect-ratio:2/3;
+    object-fit:cover;
+    margin:0;
+    border-radius:0;
+    border:1px solid rgba(255,255,255,.12);
+    box-shadow:0 32px 80px rgba(0,0,0,.55);
+}
+.tpl-poster .sc-poster-ph {
+    display:flex; align-items:center; justify-content:center;
+    background:rgba(255,255,255,.05); color:rgba(255,255,255,.45);
+    font-family:'JetBrains Mono',monospace; font-size:18px;
+    letter-spacing:2px; text-transform:uppercase;
+    box-shadow:none;
+}
+.tpl-poster .sc-meta {
+    display:flex; flex-wrap:wrap; align-items:baseline;
+    gap:4px 26px;
+    margin-top:24px;
+    font-family:'Inter',sans-serif;
+    font-size:27.5px; line-height:1.3; letter-spacing:0;
+    color:rgba(var(--card-text-rgb, 242,237,228), .94);
+}
+.tpl-poster .sc-meta .dir { font-weight:700; }
+.tpl-poster .sc-meta .oy {
+    display:inline-flex; flex-wrap:wrap;
+    gap:0 12px; font-weight:400; opacity:.92;
+}
+.tpl-poster .sc-stars.sc-stars-top {
+    margin-top:26px;
+    font-family:'Inter',sans-serif;
+    font-size:46px; line-height:1; letter-spacing:5px;
+    color:var(--card-accent,#f0c24b);
+    white-space:nowrap;
+}
+/* vertical display title: rotated clockwise from its top-left corner, so the
+   box hangs left of `left` (the 108px right padding) and grows downward from
+   `top`. JS fine-tunes `top` so the first glyph lines up with the poster top. */
+.tpl-poster .sc-title {
+    position:absolute;
+    left:calc(100% - 108px);
+    top:172px;
+    width:max-content; max-width:none;
+    margin:0;
+    font-size:164px; line-height:.88; letter-spacing:-2px;
+    text-align:left; white-space:nowrap;
+    color:var(--card-text,#f2ede4);
+    transform:rotate(90deg);
+    transform-origin:0 0;
+    display:block; overflow:visible;
+    -webkit-line-clamp:unset;
+    z-index:4;
+}
+.tpl-poster:not(.is-continued) .sc-review-zone {
+    position:relative; left:auto; right:auto; top:auto; bottom:auto;
+    flex:1 1 auto; min-height:0; overflow:hidden;
+    padding:24px 308px 101px 108px;
+}
+.tpl-poster.is-continued .sc-review-zone { padding:108px; }
+.tpl-poster .sc-review {
+    font-size:24px; line-height:1.55; text-align:left;
+    color:rgba(var(--card-text-rgb, 242,237,228), .88);
+}
+.tpl-poster .sc-review h3 {
+    font-weight:700; font-size:40px; line-height:1.1; letter-spacing:0;
+    color:var(--card-text,#f2ede4);
+    margin-bottom:16px;
+}
+.tpl-poster .sc-review p { margin:0 0 20px; }
+.tpl-poster .sc-review p:last-child { margin-bottom:0; }
+
+/* =============================================== */
+/* TEMPLATE: EDITORIAL II — blue film-credits page      */
+/* Layout per reference: title+meta | rating, cast col, */
+/* review anchored at the bottom in serif + sans        */
+/* =============================================== */
+.story.tpl-editorial2 { background:var(--card-bg,#0a1a2e); }
+.tpl-editorial2 .sc-bg::before {
+    /* blue wash from the card bg + darker rims so type stays readable on any still */
+    content:""; position:absolute; inset:0;
+    background:linear-gradient(180deg,
+        rgba(var(--card-bg-rgb, 10,26,46), .76) 0%,
+        rgba(var(--card-bg-rgb, 10,26,46), .56) 22%,
+        rgba(var(--card-bg-rgb, 10,26,46), .44) 46%,
+        rgba(var(--card-bg-rgb, 10,26,46), .46) 64%,
+        rgba(var(--card-bg-rgb, 10,26,46), .60) 86%,
+        rgba(var(--card-bg-rgb, 10,26,46), .76) 100%);
+}
+.tpl-editorial2 .sc-content {
+    padding:107px 101px 0 107px;
+}
+.tpl-editorial2 .sc-shade {
+    /* bg-coloured fade behind the review box: 100% at the bottom, 0% at the middle */
+    background:linear-gradient(to top,
+        rgba(var(--card-bg-rgb, 10,26,46), 1) 0%,
+        rgba(var(--card-bg-rgb, 10,26,46), 0) 100%);
+}
+.tpl-editorial2 .sc-review-zone { padding:0 101px 107px 107px; }
+.tpl-editorial2 .sc-head { display:flex; align-items:stretch; }
+.tpl-editorial2 .sc-left { flex:1 1 auto; min-width:0; }
+/* header row is scaled 1.2x (title 65→78, meta 24→29, rating 120→144, spacing
+   to match); the title column is capped at its original 588px so wrapping and
+   the divider/rating positions stay exactly where they were */
+.tpl-editorial2 .sc-title {
+    font-size:78px; line-height:1.02; letter-spacing:-1.2px;
+    max-width:588px;
+    color:var(--card-text,#f4f1ea);
+    display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical;
+    text-shadow:0 3px 32px rgba(0,0,0,.35);
+}
+.tpl-editorial2 .sc-meta {
+    display:flex; flex-wrap:wrap; gap:13px 40px;
+    margin-top:32px;
+    font-family:'Inter',sans-serif;
+    font-size:29px; line-height:1.3; letter-spacing:0;
+    color:var(--card-text,#f4f1ea);
+    text-shadow:0 3px 21px rgba(0,0,0,.4);
+}
+.tpl-editorial2 .sc-meta .dir { font-weight:700; }
+.tpl-editorial2 .sc-meta .oy { font-weight:400; opacity:.92; }
+.tpl-editorial2 .sc-divider {
+    flex:none; width:5px; margin:10px 0 4px;
+    background:rgba(var(--card-accent-rgb, 244,241,234), .78);
+}
+.tpl-editorial2 .sc-right {
+    flex:none; width:280px; padding-left:30px;
+    display:flex; align-items:center; justify-content:center;
+}
+.tpl-editorial2 .sc-rating {
+    font-weight:700; font-size:144px; line-height:.9; letter-spacing:-3.6px;
+    color:var(--card-accent,#f4f1ea);
+    text-shadow:0 5px 43px rgba(0,0,0,.35);
+    white-space:nowrap;
+}
+.tpl-editorial2 .sc-cast {
+    align-self:flex-end;
+    width:277px;
+    margin-top:207px; /* keeps the cast list where it sat before the header grew */
+    font-family:'Inter',sans-serif;
+    font-size:24px; line-height:1.45; letter-spacing:0;
+    color:var(--card-text,#f4f1ea);
+    text-shadow:0 3px 21px rgba(0,0,0,.4);
+}
+.tpl-editorial2 .sc-cast .cast-label {
+    display:block;
+    font-weight:700; font-size:27px; line-height:1.3;
+    margin-bottom:40px;
+    color:var(--card-accent,#f4f1ea);
+}
+.tpl-editorial2 .sc-cast span { display:block; margin-bottom:32px; overflow-wrap:break-word; }
+.tpl-editorial2 .sc-cast span:last-child { margin-bottom:0; }
+.tpl-editorial2 .sc-review { min-height:0; overflow:hidden; }
+.tpl-editorial2 .sc-review h3 {
+    font-weight:700; font-size:40px; line-height:1.1; letter-spacing:0;
+    color:var(--card-accent,#f4f1ea);
+    margin-bottom:21px;
+    text-shadow:0 3px 27px rgba(0,0,0,.35);
+}
+.tpl-editorial2 .sc-review p {
+    font-family:'Inter',sans-serif;
+    font-size:24px; line-height:1.48; letter-spacing:0;
+    color:rgba(var(--card-text-rgb, 244,241,234), .95);
+    margin-bottom:21px;
+    overflow:hidden;
+    text-shadow:0 3px 16px rgba(0,0,0,.35);
+}
+.tpl-editorial2 .sc-review p:last-child { margin-bottom:0; }
+
+/* =============================================== */
+/* TEMPLATE: CLASSIC — centered film-credits page  */
+/* =============================================== */
+.story.tpl-classic { background:var(--card-bg,#12100e); }
+.tpl-classic .sc-bg::before {
+    content:""; position:absolute; inset:0;
+    background:linear-gradient(180deg,
+        rgba(8,7,6,.80) 0%,
+        rgba(8,7,6,.60) 26%,
+        rgba(8,7,6,.62) 52%,
+        rgba(8,7,6,.80) 78%,
+        rgba(8,7,6,.90) 100%);
+}
+.tpl-classic .sc-shade {
+    background:linear-gradient(to top,
+        rgba(var(--card-bg-rgb, 18,16,14), 1) 0%,
+        rgba(var(--card-bg-rgb, 18,16,14), 0) 100%);
+}
+/* reference layout: 110px padding all round. Title, (DIRECTOR) (Country) (Year)
+   and star rating centered at the top; a big empty middle; "Review" + centered
+   paragraphs from 1030px; rule and "Letterboxd // username" pinned at the bottom. */
+.tpl-classic .sc-content {
+    flex:none;
+    align-items:center;
+    padding:110px 110px 0;
+    text-align:center;
+}
+.tpl-classic .sc-title {
+    margin:73px 0 0;
+    max-width:100%;
+    font-size:102px; line-height:1; letter-spacing:0;
+    text-align:center; text-wrap:balance;
+    color:var(--card-text,#f2ede4);
+    display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;
+    padding-bottom:.12em; /* room for descenders under the 3-line clamp */
+    text-shadow:0 6px 44px rgba(0,0,0,.6);
+}
+.tpl-classic .sc-meta {
+    display:flex; flex-wrap:wrap; justify-content:center; align-items:baseline;
+    gap:0 24px;
+    margin-top:0;
+    font-family:'Inter',sans-serif;
+    font-size:27.5px; line-height:1.3; letter-spacing:0;
+    color:rgba(var(--card-text-rgb, 242,237,228), .95);
+    text-shadow:0 3px 21px rgba(0,0,0,.6);
+}
+.tpl-classic .sc-meta .dir { font-weight:700; text-transform:uppercase; }
+.tpl-classic .sc-meta .oy {
+    display:inline-flex; flex-wrap:wrap; justify-content:center;
+    gap:0 16px; font-weight:400; opacity:.95;
+}
+.tpl-classic .sc-stars.sc-stars-top {
+    margin-top:31px;
+    font-family:'Inter',sans-serif;
+    font-size:46px; line-height:1; letter-spacing:5px;
+    color:var(--card-accent,#f0c24b);
+    text-shadow:0 3px 24px rgba(0,0,0,.5);
+    white-space:nowrap;
+}
+.tpl-classic .sc-review-zone { top:1030px; padding:0 110px 111px; }
+.tpl-classic .sc-review {
+    text-align:center;
+    color:rgba(var(--card-text-rgb, 242,237,228), .95);
+}
+.tpl-classic .sc-review h3 {
+    font-weight:700; font-size:48px; line-height:1.1; letter-spacing:0;
+    color:var(--card-text,#f2ede4);
+    margin-bottom:14px;
+    text-shadow:0 4px 30px rgba(0,0,0,.55);
+}
+.tpl-classic .sc-review p {
+    font-family:'Inter',sans-serif;
+    font-size:24px; line-height:1.6; letter-spacing:0;
+    color:rgba(var(--card-text-rgb, 242,237,228), .95);
+    margin:0 0 20px;
+    text-shadow:0 3px 18px rgba(0,0,0,.5);
+}
+.tpl-classic .sc-review p:last-child { margin-bottom:0; }
+.tpl-classic .sc-foot.sc-foot-classic {
+    justify-content:center;
+    border-top:3px solid rgba(var(--card-text-rgb, 242,237,228), .8);
+    padding:19px 0 10px;
+    font-family:'Inter',sans-serif;
+    font-weight:700; font-size:27.5px; line-height:1.3; letter-spacing:0;
+    text-transform:none;
+    color:var(--card-text,#f2ede4);
+    text-shadow:0 3px 21px rgba(0,0,0,.6);
+}
+.tpl-classic.is-continued .sc-review-zone { padding:110px; }

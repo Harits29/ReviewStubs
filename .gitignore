@@ -1,0 +1,14 @@
+# Local secrets — never commit
+.env
+
+# Logs
+server.log
+*.log
+
+# Python
+__pycache__/
+*.pyc
+
+# OS junk
+Thumbs.db
+.DS_Store
