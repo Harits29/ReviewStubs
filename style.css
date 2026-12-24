@@ -1,6 +1,6 @@
 /* =============================================== */
-/* REVIEWSTUBS â€” RAVE TERMINAL UI (Y2K / ASCII)     */
-/* Preview 405x720 Â· export 1080x1920 (x2.67)      */
+/* REVIEWSTUBS - Y2K TERMINAL UI (ASCII / ELECTRONIC) */
+/* Preview 405x720 / export 1080x1920 (x2.67)       */
 /* Card templates live below the UI chrome.        */
 /* =============================================== */
 
@@ -105,7 +105,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .topbar-signal .clock { color:var(--lite); letter-spacing:.08em; }
 @keyframes blink { 50% { opacity:.15; } }
 
-/* ---------- rave ticker ---------- */
+/* ---------- ticker ---------- */
 .ticker {
     flex:none; height:30px; overflow:hidden; position:relative; z-index:4;
     background:var(--acid); color:var(--void); border-bottom:1px solid #000;
@@ -164,7 +164,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     background-size:auto, auto, auto, auto, 48px 48px, 48px 48px;
 }
 .stage::before {
-    content:"\2726  REVIEWSTUBS  //  RAVE TERMINAL  //  9:16  //  1080\00d7 1920  //  STORY TRANSMISSION  //";
+    content:"\2726  REVIEWSTUBS  //  TERMINAL  //  9:16  //  1080\00d7 1920  //  STORY TRANSMISSION  //";
     position:absolute; z-index:0; left:14px; top:104px; bottom:24px;
     writing-mode:vertical-rl; transform:rotate(180deg);
     font-family:var(--ui-mono); font-weight:700; font-size:9px; letter-spacing:.24em; white-space:nowrap;
@@ -205,7 +205,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .stage::-webkit-scrollbar-track { background:#06050b; border-left:1px solid rgba(235,231,255,.1); }
 .stage::-webkit-scrollbar-thumb { background:var(--acid); border-color:#06050b; }
 
-/* ---------- panels: rave OS windows ---------- */
+/* ---------- panels: Y2K OS windows ---------- */
 .panel {
     --acc:var(--acid);
     position:relative;
