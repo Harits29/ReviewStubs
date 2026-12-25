@@ -1620,9 +1620,25 @@ async function renderCards(indices, stamp) {
   const stack = $("storyStack");
   const cards = [...stack.querySelectorAll(".story")];
   const stackPrevTransform = stack.style.transform;
+  // carousel mode poses each card with its own inline transform/opacity; html2canvas
+  // captures those as-is, so a side card comes out rotated, shrunk and clipped.
+  // Save the poses, flatten every card to its native 1080x1920 frame for the capture.
+  const poses = cards.map(card => ({
+    card,
+    transform: card.style.transform,
+    opacity: card.style.opacity,
+    zIndex: card.style.zIndex,
+    pointerEvents: card.style.pointerEvents
+  }));
   const outputs = [];
   // export at native size: undo the preview-only shrink while capturing
   stack.style.transform = "none";
+  for (const p of poses) {
+    p.card.style.transform = "none";
+    p.card.style.opacity = "1";
+    p.card.style.zIndex = "";
+    p.card.style.pointerEvents = "";
+  }
   try {
     for (let n = 0; n < indices.length; n++) {
       const i = indices[n];
@@ -1632,6 +1648,12 @@ async function renderCards(indices, stamp) {
       outputs.push(await renderCardPng(cards[i], stamp, i, cards.length));
     }
   } finally {
+    for (const p of poses) {
+      p.card.style.transform = p.transform;
+      p.card.style.opacity = p.opacity;
+      p.card.style.zIndex = p.zIndex;
+      p.card.style.pointerEvents = p.pointerEvents;
+    }
     stack.style.transform = stackPrevTransform;
     applyPreviewScale();
   }
