@@ -216,12 +216,13 @@ class handler(BaseHTTPRequestHandler):
             or (self.client_address[0] if self.client_address else "")
         )
         status, headers, body = respond(urlparse(self.path).query, client_ip)
-        self.send_response(status)
-        for key, value in headers.items():
-            self.send_header(key, value)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
         try:
+            self.send_response(status)
+            for key, value in headers.items():
+                self.send_header(key, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
             self.wfile.write(body)
-        except (BrokenPipeError, ConnectionResetError):
+        except ConnectionError:
+            # client went away mid-response; nothing left to do
             pass

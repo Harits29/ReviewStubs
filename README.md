@@ -64,7 +64,9 @@ The public deployment is designed to survive a front-page spike on Vercel's free
   text or the API key.
 - **No wildcard CORS** — the API endpoints are same-origin only; browsers on other sites cannot
   call them.
-- **Timeouts** — proxy 15 s, TMDB 10 s; functions allow up to 30 s (`vercel.json`).
+- **Timeouts** — proxy 15 s per attempt (up to 3 quick retries when Letterboxd returns a
+  Cloudflare challenge page, capped by a 20 s total budget), TMDB 10 s; functions allow up to
+  30 s (`vercel.json`).
 - **Security headers** — CSP (self-hosted scripts only; Google Fonts + https images allowed),
   `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS. The same CSP is also
   in a `<meta>` tag so local testing matches production.

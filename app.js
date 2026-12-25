@@ -25,7 +25,10 @@ const state = {
   }
 };
 let exportBusy = false, pendingRender = false, exportSettled = false;
-const esc = (s) => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+// Escapes text for HTML text nodes and attributes (quotes included, so user or
+// fetched values can never break out of an attribute).
+const esc = (s) => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+  .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 // hex -> "r,g,b" so CSS can build rgba() shades (html2canvas cannot parse color-mix)
 function hexToRgb(hex) {
   let h = String(hex || "").trim().replace(/^#/, "");
@@ -73,7 +76,10 @@ function pickBackdrop(d) {
 function bgLayer(d) {
   const url = pickBackdrop(d);
   if (!url) return "";
-  return '<div class="sc-bg" style="background-image:url(\''+esc(url)+'\')"></div>';
+  // percent-encode characters that could terminate the CSS url('...') string
+  const safe = String(url).replace(/['"()\\\s]/g,
+    ch => "%" + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
+  return '<div class="sc-bg" style="background-image:url(\''+esc(safe)+'\')"></div>';
 }
 
 /* ---------- duotone background filter (Canvas so export == preview) ---------- */
@@ -91,8 +97,10 @@ function loadPlainImage(src) {
 }
 async function fetchBlobUrl(url, viaProxy) {
   try {
+    // no-store on the direct path: the preview loads the same image as a CSS
+    // background (no-cors), and reusing that cache entry would fail the CORS check
     const res = await fetch(viaProxy ? "/api/proxy?url=" + encodeURIComponent(url) : url,
-      viaProxy ? {} : { mode: "cors", cache: "force-cache" });
+      viaProxy ? {} : { mode: "cors", cache: "no-store" });
     if (!res.ok) return "";
     // force an image mime type: /proxy always labels its body text/html
     return URL.createObjectURL(new Blob([await res.arrayBuffer()], { type: "image/jpeg" }));
@@ -176,12 +184,46 @@ async function applyDuotone(url, seq) {
 /* ---------- review pagination: fixed font size, overflow spills onto a new card ---------- */
 // These templates keep the reviewer's paragraph breaks; the rest flow as one block.
 const PARAGRAPH_TEMPLATES = new Set(["editorial2", "cinematic", "editorial", "noir", "poster", "classic"]);
+// Long unbroken runs (URLs, CJK text without spaces, very long words) are split
+// into card-sized pieces so they can paginate instead of overflowing the card.
+// The pieces are glued back together without spaces when the chunk is rendered.
+const MAX_TOKEN_CHARS = 24;
+const CJK_CHAR = /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef]/;
+function splitLongToken(word) {
+  const pieces = [];
+  let buf = "";
+  const flush = () => { if (buf) { pieces.push(buf); buf = ""; } };
+  for (const ch of word) {
+    if (CJK_CHAR.test(ch)) { flush(); pieces.push(ch); }
+    else buf += ch;
+  }
+  flush();
+  const out = [];
+  for (const piece of pieces) {
+    if (piece.length <= MAX_TOKEN_CHARS) { out.push(piece); continue; }
+    // count code points so surrogate pairs (emoji) are never cut in half
+    const cps = Array.from(piece);
+    for (let i = 0; i < cps.length; i += MAX_TOKEN_CHARS) {
+      out.push(cps.slice(i, i + MAX_TOKEN_CHARS).join(""));
+    }
+  }
+  return out;
+}
 function splitReviewWords(review, tpl) {
   const raw = String(review || "").trim();
   if (!raw) return [];
   const blocks = PARAGRAPH_TEMPLATES.has(tpl)
     ? raw.split(/\n+/).map(s => s.trim()).filter(Boolean) : [raw];
-  return blocks.map(b => b.split(/\s+/).filter(Boolean)).filter(b => b.length);
+  return blocks.map(block => {
+    // token: { t: text, sp: true when whitespace separated it from the previous token }
+    const tokens = [];
+    for (const word of block.split(/\s+/).filter(Boolean)) {
+      splitLongToken(word).forEach((piece, i) => {
+        tokens.push({ t: piece, sp: i === 0 ? tokens.length > 0 : false });
+      });
+    }
+    return tokens;
+  }).filter(b => b.length);
 }
 function remainingWords(paras, pos) {
   if (pos.p >= paras.length) return 0;
@@ -193,11 +235,19 @@ function takeWords(paras, pos, count) {
   const parts = [];
   let p = pos.p, w = pos.w, left = count;
   while (left > 0 && p < paras.length) {
-    const words = paras[p];
-    const take = Math.min(left, words.length - w);
-    if (take > 0) parts.push(esc(words.slice(w, w + take).join(" ")));
+    const tokens = paras[p];
+    const take = Math.min(left, tokens.length - w);
+    if (take > 0) {
+      let s = "";
+      for (let i = 0; i < take; i++) {
+        const tok = tokens[w + i];
+        if (s && tok.sp) s += " ";
+        s += tok.t;
+      }
+      if (s) parts.push(esc(s));
+    }
     left -= take; w += take;
-    if (w >= words.length) { p++; w = 0; }
+    if (w >= tokens.length) { p++; w = 0; }
   }
   const html = PARAGRAPH_TEMPLATES.has(state.tpl)
     ? parts.filter(Boolean).map(s => "<p>" + s + "</p>").join("")
@@ -468,11 +518,11 @@ function fitsChunk(d, pageIndex, chunkHtml) {
 // paragraph is never split across cards unless it cannot fit on a card alone.
 function reviewBreakLevels(paras, keepParagraphs) {
   const levels = [];
-  for (const words of paras) {
-    for (let i = 0; i < words.length; i++) {
+  for (const tokens of paras) {
+    for (let i = 0; i < tokens.length; i++) {
       let lvl = 0;
-      if (keepParagraphs && i === words.length - 1) lvl = 2;
-      else if (/[.!?…]["'”’)\]]*$/.test(words[i])) lvl = 1;
+      if (keepParagraphs && i === tokens.length - 1) lvl = 2;
+      else if (/[.!?…。！？]["'”’)\]]*$/.test(tokens[i].t)) lvl = 1;
       levels.push(lvl);
     }
   }
@@ -491,7 +541,8 @@ function paginate(d) {
   const pages = [];
   let pos = { p: 0, w: 0 };
   let index = 0;
-  while (remainingWords(paras, pos) > 0 && index < 40) {
+  // No page cap: every token is consumed so a long review is never silently dropped.
+  while (remainingWords(paras, pos) > 0) {
     const total = remainingWords(paras, pos);
     let lo = 1, hi = total, best = 1;
     while (lo <= hi) {
@@ -548,21 +599,33 @@ function render() {
 // preview only: the real cards stay 1080x1920; the stack is visually shrunk to fit the stage
 let previewScale = 1;
 let carouselPitch = 0, carouselSnapTimer = 0, carouselTouchActive = false;
+let carouselActive = -1, carouselTotal = -1, carouselRaf = 0;
 const CAROUSEL_CARD_FRACTION = 0.72; // active card width as a share of the stage, leaves room for neighbours
+// Cards further than this from the active slot keep one fixed pose: no per-frame
+// style writes and no will-change layer for off-screen cards (big mobile win).
+const CAROUSEL_NEAR = 2.6;
 
 // 3D coverflow pose for one card, offset measured in cards from the active one
 function applyCarouselTransform(card, offset) {
+  const near = Math.abs(offset) < CAROUSEL_NEAR;
   const c = Math.max(-2.4, Math.min(2.4, offset));
   const a = Math.abs(c);
   const sc = 1 - Math.min(a, 2) * 0.075;
   const tz = -Math.min(a, 2.5) * 170;
   const tx = -c * 70;
   const ry = c * 30;
-  card.style.transform = "perspective(2200px) translateX(" + tx.toFixed(2) + "px) translateZ("
+  const transform = "perspective(2200px) translateX(" + tx.toFixed(2) + "px) translateZ("
     + tz.toFixed(2) + "px) rotateY(" + ry.toFixed(2) + "deg) scale(" + sc.toFixed(4) + ")";
-  card.style.opacity = String(Math.max(0, Math.min(1, 1 - a * 0.33)));
-  card.style.zIndex = String(100 - Math.round(a * 20));
-  card.style.pointerEvents = a > 1.5 ? "none" : "";
+  const opacity = String(Math.max(0, Math.min(1, 1 - a * 0.33)));
+  const zIndex = String(100 - Math.round(a * 20));
+  const pointerEvents = a > 1.5 ? "none" : "";
+  const willChange = near ? "transform, opacity" : "";
+  // cached on the element so scroll frames only touch properties that changed
+  if (card._carTransform !== transform) { card._carTransform = transform; card.style.transform = transform; }
+  if (card._carOpacity !== opacity) { card._carOpacity = opacity; card.style.opacity = opacity; }
+  if (card._carZ !== zIndex) { card._carZ = zIndex; card.style.zIndex = zIndex; }
+  if (card._carPE !== pointerEvents) { card._carPE = pointerEvents; card.style.pointerEvents = pointerEvents; }
+  if (card._carWC !== willChange) { card._carWC = willChange; card.style.willChange = willChange; }
 }
 function clearCarouselStyles() {
   const stack = $("storyStack");
@@ -577,10 +640,15 @@ function clearCarouselStyles() {
     card.style.opacity = "";
     card.style.zIndex = "";
     card.style.pointerEvents = "";
+    card.style.willChange = "";
+    card._carTransform = card._carOpacity = card._carZ = card._carPE = card._carWC = "";
   }
   const hud = $("carouselHud");
   if (hud) { hud.hidden = true; hud.style.left = ""; hud.style.bottom = ""; }
   carouselPitch = 0;
+  carouselActive = -1;
+  carouselTotal = -1;
+  if (carouselRaf) { cancelAnimationFrame(carouselRaf); carouselRaf = 0; }
 }
 // the HUD is fixed to the viewport; anchor it over the bottom of the stage so it
 // stays put even while the stage scrolls sideways through the cards
@@ -615,15 +683,21 @@ function updateCarouselHud(total, active) {
   });
   count.textContent = (active + 1) + " / " + total;
   hud.hidden = false;
-  positionCarouselHud();
 }
-function updateCarouselFromScroll() {
+function updateCarouselFromScroll(force) {
   const stack = $("storyStack"), stage = stack && stack.parentElement && stack.parentElement.parentElement;
   if (!stack || !stage || !stack.classList.contains("is-carousel") || !carouselPitch) return;
   const cards = stack.children;
+  if (!cards.length) return;
   const t = Math.max(0, Math.min(cards.length - 1, stage.scrollLeft / carouselPitch));
   for (let i = 0; i < cards.length; i++) applyCarouselTransform(cards[i], i - t);
-  updateCarouselHud(cards.length, Math.round(t));
+  const active = Math.round(t);
+  // HUD updates only when the page changes: no per-frame DOM churn or layout reads
+  if (force || active !== carouselActive || cards.length !== carouselTotal) {
+    carouselActive = active;
+    carouselTotal = cards.length;
+    updateCarouselHud(cards.length, active);
+  }
 }
 function scrollToCarouselPage(i) {
   const stack = $("storyStack"), stage = stack && stack.parentElement && stack.parentElement.parentElement;
@@ -696,7 +770,9 @@ function applyPreviewScale() {
     carouselPitch = (1080 + gap) * scale;
     page = Math.max(0, Math.min(cards - 1, page));
     stage.scrollLeft = Math.round(page * carouselPitch);
-    updateCarouselFromScroll();
+    updateCarouselFromScroll(true);
+    // the HUD is fixed to the viewport; it only needs re-anchoring on layout changes
+    positionCarouselHud();
     previewScale = scale;
     updateBackdropHint(true);
     return;
@@ -724,15 +800,22 @@ function updateBackdropHint(carousel) {
     ? "Use the arrows or press \u2190 \u2192 to switch backdrop"
     : "Scroll on the card or press \u2190 \u2192 to switch";
 }
-// carousel scroll -> re-pose cards every frame, then snap to the nearest card when idle
+// carousel scroll -> re-pose cards once per frame, then snap to the nearest card when idle
 (() => {
   const stage = document.querySelector(".stage");
   if (!stage) return;
+  // Touch scrolling can fire several scroll events per frame; coalesce into one rAF
+  // so the pose is computed once and never blocks the scroll with layout reads.
   stage.addEventListener("scroll", () => {
     const stack = $("storyStack");
-    if (!stack || !stack.classList.contains("is-carousel")) return;
-    updateCarouselFromScroll();
-    if (!carouselTouchActive) scheduleCarouselSnap();
+    if (!stack || !stack.classList.contains("is-carousel") || carouselRaf) return;
+    carouselRaf = requestAnimationFrame(() => {
+      carouselRaf = 0;
+      const st = $("storyStack");
+      if (!st || !st.classList.contains("is-carousel")) return;
+      updateCarouselFromScroll();
+      if (!carouselTouchActive) scheduleCarouselSnap();
+    });
   }, { passive: true });
   stage.addEventListener("touchstart", () => {
     const stack = $("storyStack");
@@ -1326,23 +1409,37 @@ async function fetchLetterboxd() {
   let title = "";
   let html = "";
   try {
-    // try the local proxy first (no CORS), fall back to direct fetch
+    // fetch through our same-origin proxy (the browser cannot read letterboxd.com directly: no CORS)
     const proxyUrl = "/api/proxy?url=" + encodeURIComponent(url);
     let res;
-    let proxyStatus = 0;
     try {
       res = await fetch(proxyUrl);
-      proxyStatus = res.status;
-      if (!res.ok) throw new Error("proxy miss");
     } catch (e) {
-      if (proxyStatus === 429) {
-        status.textContent = "Too many requests - wait a moment and try again.";
+      // proxy server unreachable (e.g. opened as a local file): fall back to a direct fetch
+      try { res = await fetch(url); }
+      catch (e2) {
+        status.textContent = "Could not reach Letterboxd - check your connection or paste the review manually below.";
         status.className = "status err";
         return;
       }
-      res = await fetch(url);
+    }
+    if (!res.ok) {
+      if (res.status === 429) {
+        status.textContent = "Too many requests - wait a moment and try again.";
+      } else if (res.status === 403 || res.status === 503) {
+        status.textContent = "Letterboxd blocked the request (HTTP " + res.status + "). Try again or paste the review manually below.";
+      } else {
+        status.textContent = "Could not fetch that Letterboxd page (HTTP " + res.status + "). Paste the review manually below.";
+      }
+      status.className = "status err";
+      return;
     }
     html = await res.text();
+    if (/<title>\s*Just a moment/i.test(html) || html.includes("cf-chl-")) {
+      status.textContent = "Letterboxd blocked the request with a browser check. Try again or paste the review manually below.";
+      status.className = "status err";
+      return;
+    }
     const doc = new DOMParser().parseFromString(html, "text/html");
     const rawTitle = doc.querySelector("meta[property='og:title']")?.content || "";
     const poster = doc.querySelector("meta[property='og:image']")?.content || "";
@@ -1368,6 +1465,20 @@ async function fetchLetterboxd() {
         if (found) { ldReview = found; break; }
       } catch (e) { /* ignore parse errors */ }
     }
+    // Film pages, lists and profiles also carry JSON-LD but no Review/itemReviewed.
+    // Reject them instead of turning their page description (e.g. a synopsis) into a review.
+    const ogType = doc.querySelector("meta[property='og:type']")?.content || "";
+    if (!ldReview && ogType !== "letterboxd:review") {
+      status.textContent = "That link is not a Letterboxd review. Open the review, copy its link (or the boxd.it share link) and try again.";
+      status.className = "status err";
+      return;
+    }
+    // start from a clean slate so details from a previously fetched film never leak in
+    $("director").value = ""; $("origin").value = ""; $("year").value = "";
+    $("castList").value = ""; $("posterUrl").value = ""; $("backdropUrl").value = "";
+    $("username").value = "";
+    state.backdrops = []; state.backdropIndex = 0;
+    state.posters = []; state.posterIndex = 0;
     title = rawTitle;
     let ratingVal = 0;
     // og:title forms: "A ★★★★ review of Film (Year)",
@@ -1414,7 +1525,7 @@ async function fetchLetterboxd() {
     $("rating").value = ratingVal || "";
     if (user) $("username").value = user;
   } catch (err) {
-    status.textContent = "Letterboxd fetch failed (CORS) - paste the review manually below.";
+    status.textContent = "Letterboxd fetch failed - paste the review manually below.";
     status.className = "status err";
     return;
   }
@@ -1429,17 +1540,30 @@ async function fetchLetterboxd() {
 $("fetchBtn").addEventListener("click", fetchLetterboxd);
 async function urlToDataUrl(url) {
   if (/^data:/i.test(url)) return url; // already inlined (e.g. duotone output)
-  try {
-    const res = await fetch(url, { mode: "cors", cache: "force-cache" });
-    if (!res.ok) return null;
-    const blob = await res.blob();
-    return await new Promise((resolve) => {
-      const fr = new FileReader();
-      fr.onload = () => resolve(fr.result);
-      fr.onerror = () => resolve(null);
-      fr.readAsDataURL(blob);
-    });
-  } catch (e) { return null; }
+  // Remote images follow the same order as loadCorsImage: direct for TMDB (with
+  // no-store, avoiding the cached CSS-background response), proxy first for every
+  // other host, each falling back to the other so the export still gets the image
+  // when CORS or the CDN fails.
+  const direct = () => fetch(url, { mode: "cors", cache: "no-store" });
+  const viaProxy = () => fetch("/api/proxy?url=" + encodeURIComponent(url));
+  const attempts = /^https?:/i.test(url)
+    ? (DIRECT_CORS_IMG.test(url) ? [direct, viaProxy] : [viaProxy, direct])
+    : [() => fetch(url, { mode: "cors", cache: "force-cache" })];
+  for (const attempt of attempts) {
+    try {
+      const res = await attempt();
+      if (!res.ok) continue;
+      const blob = await res.blob();
+      const data = await new Promise((resolve) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(fr.result);
+        fr.onerror = () => resolve(null);
+        fr.readAsDataURL(blob);
+      });
+      if (data) return data;
+    } catch (e) { /* try the next source */ }
+  }
+  return null;
 }
 const bgUrlOf = (el) => {
   const m = el && el.style.backgroundImage.match(/url\(["']?(.*?)["']?\)/);
@@ -1790,11 +1914,10 @@ async function fetchTMDB(forcedTitle) {
     status.textContent = "TMDB loaded OK";
     render();
   } catch (err) {
-    status.textContent = "TMDB fetch failed: " + err.message;
+    status.textContent = "TMDB fetch failed. Please try again.";
     status.className = "status err";
   }
 }
-$("tmdbFetchBtn")?.addEventListener("click", () => fetchTMDB());
 /* ---------- UI theme: dark by default, light on demand. Card output is untouched. ---------- */
 const THEME_KEY = "reviewstubs-ui-theme";
 function applyTheme(theme) {

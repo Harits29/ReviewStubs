@@ -50,6 +50,13 @@ IMAGE_CTYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif", 
 
 PAGE_CACHE = "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
 IMAGE_CACHE = "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400"
+# Letterboxd sits behind Cloudflare, which intermittently answers automated
+# requests with a JS challenge ("Just a moment..."). A fresh attempt usually
+# gets the real page, so retry those transient challenge responses briefly.
+CHALLENGE_RETRY_DELAYS = (0.8, 1.6, 2.4)
+CHALLENGE_STATUSES = (403, 429, 503)
+# Stay well inside the 30s serverless function limit.
+RETRY_BUDGET_SECONDS = 20.0
 
 try:
     RATE_LIMIT = int(os.environ.get("PROXY_RATE_LIMIT", "180"))
@@ -124,7 +131,7 @@ class _SafeRedirectHandler(HTTPRedirectHandler):
 _opener = build_opener(_SafeRedirectHandler())
 
 
-def fetch_target(target):
+def fetch_target(target, timeout=TIMEOUT):
     """Fetch target like a browser would.
 
     Returns (status_code, final_url, content_type, body_bytes).
@@ -138,7 +145,7 @@ def fetch_target(target):
         "Accept-Language": "en-US,en;q=0.9",
     })
     try:
-        with _opener.open(req, timeout=TIMEOUT) as r:
+        with _opener.open(req, timeout=timeout) as r:
             body = r.read(MAX_BYTES + 1)
             if len(body) > MAX_BYTES:
                 body = body[:MAX_BYTES]
@@ -150,6 +157,42 @@ def fetch_target(target):
             body = b""
         ctype = (e.headers.get("Content-Type") if e.headers else None) or DEFAULT_CTYPE
         return e.code, url, ctype, body
+
+
+def _is_challenge(body):
+    """True when the upstream body is a Cloudflare browser challenge page.
+
+    Note: normal Letterboxd pages also reference Cloudflare's
+    'challenge-platform' script, so that marker alone is not a challenge.
+    """
+    head = (body or b"")[:4096]
+    return (b"Just a moment" in head or b"cf-chl-" in head
+            or b"cf_chl_" in head)
+
+
+def _fetch_with_retry(target):
+    """fetch_target() with a few retries for transient Cloudflare challenges.
+
+    The whole call stays inside RETRY_BUDGET_SECONDS: each attempt's socket
+    timeout is clipped to the budget still left, so a slow upstream can never
+    push the function past its 30s serverless limit.
+    """
+    attempts = len(CHALLENGE_RETRY_DELAYS) + 1
+    started = time.monotonic()
+    result = None
+    for attempt in range(attempts):
+        remaining = RETRY_BUDGET_SECONDS - (time.monotonic() - started)
+        if attempt > 0 and remaining <= 0.2:
+            break
+        result = fetch_target(target, timeout=max(0.2, min(TIMEOUT, remaining or TIMEOUT)))
+        status, _final_url, _ctype, body = result
+        if (attempt < attempts - 1 and status in CHALLENGE_STATUSES
+                and _is_challenge(body)
+                and RETRY_BUDGET_SECONDS - (time.monotonic() - started) > CHALLENGE_RETRY_DELAYS[attempt]):
+            time.sleep(CHALLENGE_RETRY_DELAYS[attempt])
+            continue
+        return result
+    return result
 
 
 def _safe_ctype(final_url, ctype):
@@ -187,7 +230,7 @@ def respond(query_string, client_ip=""):
     if not target:
         return _text(400, b"missing url")
     try:
-        status, final_url, ctype, body = fetch_target(target)
+        status, final_url, ctype, body = _fetch_with_retry(target)
     except ValueError as e:
         return _text(400, str(e).encode("utf-8"))
     except Exception:
@@ -210,12 +253,13 @@ class handler(BaseHTTPRequestHandler):
             or (self.client_address[0] if self.client_address else "")
         )
         status, headers, body = respond(urlparse(self.path).query, client_ip)
-        self.send_response(status)
-        for key, value in headers.items():
-            self.send_header(key, value)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
         try:
+            self.send_response(status)
+            for key, value in headers.items():
+                self.send_header(key, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
             self.wfile.write(body)
-        except (BrokenPipeError, ConnectionResetError):
+        except ConnectionError:
+            # client went away mid-response; nothing left to do
             pass

@@ -70,7 +70,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._api(proxy_respond, parsed.query)
         elif parsed.path in ("/api/tmdb", "/tmdb"):
             self._api(tmdb_respond, parsed.query)
-        elif parsed.path.startswith("/api/"):
+        elif parsed.path == "/api" or parsed.path.startswith("/api/"):
             headers = dict(SECURITY_HEADERS)
             headers["Content-Type"] = "text/plain; charset=utf-8"
             headers["Cache-Control"] = "no-store"
@@ -97,7 +97,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             headers["Content-Type"] = CONTENT_TYPES[ext]
             headers["Cache-Control"] = "no-cache"
             self._send(200, headers, data)
-        elif "." not in rel.rsplit("/", 1)[-1]:
+        elif inside and not hidden and "." not in rel.rsplit("/", 1)[-1]:
             # extension-less path -> SPA route, serve the app shell
             with open(os.path.join(ROOT, "index.html"), "rb") as f:
                 data = f.read()
@@ -113,14 +113,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._send(404, headers, b"not found")
 
     def _send(self, status, headers, body):
-        self.send_response(status)
-        for key, value in headers.items():
-            self.send_header(key, value)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
         try:
+            self.send_response(status)
+            for key, value in headers.items():
+                self.send_header(key, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
             self.wfile.write(body)
-        except (BrokenPipeError, ConnectionResetError):
+        except ConnectionError:
+            # client aborted the request (closed tab, refresh mid-request, ...)
             pass
 
     def log_message(self, fmt, *args):

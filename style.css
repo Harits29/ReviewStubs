@@ -754,7 +754,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 
 /* bottom 40% of the card: the review always starts here at a fixed font size (no shrinking) */
 .sc-review-zone { position:absolute; left:0; right:0; top:60%; bottom:0; z-index:4; display:flex; flex-direction:column; padding:0 96px 112px; }
-.sc-review { flex:1 1 auto; overflow:hidden; min-height:0; width:100%; text-align:justify; text-justify:inter-word; }
+.sc-review { flex:1 1 auto; overflow:hidden; min-height:0; width:100%; text-align:justify; text-justify:inter-word; overflow-wrap:anywhere; word-break:break-word; }
 .sc-review h3 { font-family:var(--card-font,'Space Grotesk',sans-serif); }
 /* continuation cards: review fills the entire card, top to bottom */
 .story.is-continued .sc-review-zone { top:0; padding:96px; }
@@ -778,7 +778,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .story.tpl-editorial::after, .story.tpl-editorial2::after { background:var(--card-bg,#12100e); }
 
 /* =============================================== */
-/* TEMPLATE: CINEMATIC â€” letterboxed still frame   */
+/* TEMPLATE: CINEMATIC — letterboxed still frame   */
 /* =============================================== */
 .story.tpl-cinematic { background:var(--card-bg,#12100e); }
 .tpl-cinematic .sc-bg {
@@ -857,11 +857,11 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 }
 
 /* =============================================== */
-/* TEMPLATE: EDITORIAL â€” light printed page        */
+/* TEMPLATE: EDITORIAL — light printed page        */
 /* =============================================== */
 .story.tpl-editorial { background:var(--card-bg,#f2ede4); }
 .tpl-editorial .sc-bg::before {
-    /* wash the image almost out â€” it's texture, not subject */
+    /* wash the image almost out — it's texture, not subject */
     content:""; position:absolute; inset:0;
     background:rgba(var(--card-bg-rgb, 242,237,228), .84);
 }
@@ -946,7 +946,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 }
 
 /* =============================================== */
-/* TEMPLATE: NOIR â€” high-contrast type on black    */
+/* TEMPLATE: NOIR — high-contrast type on black    */
 /* =============================================== */
 .story.tpl-noir { background:#000; }
 .tpl-noir .sc-bg::before {
@@ -1042,7 +1042,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .tpl-noir .sc-review p:last-child { margin-bottom:0; }
 
 /* =============================================== */
-/* TEMPLATE: POSTER â€” vertical title rail + left column */
+/* TEMPLATE: POSTER — vertical title rail + left column */
 /* =============================================== */
 .story.tpl-poster { background:var(--card-bg,#12100e); }
 .tpl-poster .sc-bg::before {
@@ -1050,7 +1050,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     background:linear-gradient(180deg, rgba(10,9,7,.55) 0%, rgba(10,9,7,.8) 100%);
 }
 /* reference layout: poster top-left, meta + rating + "Review" + paragraphs in a
-   left column, and the title rotated 90Â° down a rail on the right. Padding is
+   left column, and the title rotated 90° down a rail on the right. Padding is
    108px left/right, 172px above the poster and 101px below the review; a 56px
    gutter keeps the review column clear of the title. */
 .tpl-poster .sc-content {
@@ -1140,7 +1140,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .tpl-poster .sc-review p:last-child { margin-bottom:0; }
 
 /* =============================================== */
-/* TEMPLATE: EDITORIAL II â€” blue film-credits page      */
+/* TEMPLATE: EDITORIAL II — blue film-credits page      */
 /* Layout per reference: title+meta | rating, cast col, */
 /* review anchored at the bottom in serif + sans        */
 /* =============================================== */
@@ -1240,7 +1240,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .tpl-editorial2 .sc-review p:last-child { margin-bottom:0; }
 
 /* =============================================== */
-/* TEMPLATE: CLASSIC â€” centered film-credits page  */
+/* TEMPLATE: CLASSIC — centered film-credits page  */
 /* =============================================== */
 .story.tpl-classic { background:var(--card-bg,#12100e); }
 .tpl-classic .sc-bg::before {
@@ -1355,7 +1355,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .stage.is-carousel::-webkit-scrollbar { display:none; }
 .stage.is-carousel .story-wrap { justify-content:flex-start; align-items:flex-start; }
 .stage.is-carousel .story-stack { flex-direction:row; align-items:flex-start; justify-content:flex-start; transform-origin:top left; }
-.stage.is-carousel .story-stack .story { will-change:transform, opacity; }
+/* will-change is toggled per card in JS (only the cards near the active slot), so
+   off-screen cards don't each allocate a compositor layer on mobile */
 .carousel-hud {
     position:fixed; left:50%; bottom:10px; z-index:50;
     transform:translateX(-50%);
