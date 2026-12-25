@@ -1,4 +1,4 @@
-﻿
+
 const $ = (id) => document.getElementById(id);
 // content (review copy, meta, cast, footer) uses its own face, defaulting to DM Sans;
 // titles and headings use the per-template title font in state.font
@@ -24,6 +24,7 @@ const state = {
     classic:   { font:"'EB Garamond', serif",   accent:"#5fd3c4", bg:"#0f2a28", text:"#f1f7f3", duotone:100, blur:0 }   // Teal Mint
   }
 };
+let exportBusy = false, pendingRender = false, exportSettled = false;
 const esc = (s) => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 // hex -> "r,g,b" so CSS can build rgba() shades (html2canvas cannot parse color-mix)
 function hexToRgb(hex) {
@@ -514,6 +515,12 @@ function paginate(d) {
 }
 
 function render() {
+  // Never swap the card DOM mid-export (e.g. webfonts finishing); replay afterwards.
+  if (exportBusy) { pendingRender = true; return; }
+  // Keep the "saved" confirmation visible for the replay that follows an export;
+  // any later edit is a new state, so clear the old message.
+  if (exportSettled) exportSettled = false;
+  else setExportStatus("");
   const seq = ++renderSeq;
   const d = getData();
   const stack = $("storyStack");
@@ -526,10 +533,7 @@ function render() {
   ).join("");
   stack.querySelectorAll(".story-inner").forEach(styleCardVars);
   stack.querySelectorAll(".story").forEach(card => { fitCardTitle(card); fitPosterTitle(card); });
-  const dlBtn = $("downloadBtn");
-  if (dlBtn) dlBtn.innerHTML = total > 1
-    ? "Download " + total + " cards (ZIP) &middot; 1080&times;1920"
-    : "Download PNG &middot; 1080&times;1920";
+  updateExportUI(total);
   applyPreviewScale();
   updateBackdropUI();
   updatePosterUI();
@@ -1447,79 +1451,6 @@ async function bakeBackdrop(dataUrl, filterCss, scale, posX, posY, originX, orig
   ctx.drawImage(img, dx, dy, dw, dh);
   return c.toDataURL("image/jpeg", 0.92);
 }
-/* ---------- tiny store-only ZIP writer (PNG data is already compressed) ---------- */
-const CRC32_TABLE = (() => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
-    t[n] = c >>> 0;
-  }
-  return t;
-})();
-function crc32(bytes) {
-  let c = 0xFFFFFFFF;
-  for (let i = 0; i < bytes.length; i++) c = CRC32_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
-  return (c ^ 0xFFFFFFFF) >>> 0;
-}
-function makeZip(files) {
-  const enc = new TextEncoder();
-  const now = new Date();
-  const time = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) | ((now.getSeconds() >> 1) & 31);
-  const date = (((now.getFullYear() - 1980) & 127) << 9) | (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
-  let offset = 0;
-  const entries = files.map(f => {
-    const name = enc.encode(f.name);
-    const e = { name, data: f.data, crc: crc32(f.data), offset };
-    offset += 30 + name.length + f.data.length;
-    return e;
-  });
-  const parts = [];
-  for (const e of entries) {
-    const h = new Uint8Array(30 + e.name.length);
-    const v = new DataView(h.buffer);
-    v.setUint32(0, 0x04034b50, true);
-    v.setUint16(4, 20, true);
-    v.setUint16(8, 0, true);              // stored (no compression)
-    v.setUint16(10, time, true);
-    v.setUint16(12, date, true);
-    v.setUint32(14, e.crc, true);
-    v.setUint32(18, e.data.length, true);
-    v.setUint32(22, e.data.length, true);
-    v.setUint16(26, e.name.length, true);
-    h.set(e.name, 30);
-    parts.push(h, e.data);
-  }
-  const cdStart = offset;
-  let cdSize = 0;
-  for (const e of entries) {
-    const cd = new Uint8Array(46 + e.name.length);
-    const v = new DataView(cd.buffer);
-    v.setUint32(0, 0x02014b50, true);
-    v.setUint16(4, 20, true);
-    v.setUint16(6, 20, true);
-    v.setUint16(10, 0, true);
-    v.setUint16(12, time, true);
-    v.setUint16(14, date, true);
-    v.setUint32(16, e.crc, true);
-    v.setUint32(20, e.data.length, true);
-    v.setUint32(24, e.data.length, true);
-    v.setUint16(28, e.name.length, true);
-    v.setUint32(42, e.offset, true);
-    cd.set(e.name, 46);
-    parts.push(cd);
-    cdSize += cd.length;
-  }
-  const eocd = new Uint8Array(22);
-  const ev = new DataView(eocd.buffer);
-  ev.setUint32(0, 0x06054b50, true);
-  ev.setUint16(8, entries.length, true);
-  ev.setUint16(10, entries.length, true);
-  ev.setUint32(12, cdSize, true);
-  ev.setUint32(16, cdStart, true);
-  parts.push(eocd);
-  return new Blob(parts, { type: "application/zip" });
-}
 function saveBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -1530,82 +1461,176 @@ function saveBlob(blob, filename) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
-$("downloadBtn").addEventListener("click", async () => {
-  // export every card in the stack; multiple pages are bundled into one ZIP because
-  // browsers block more than one automatic download triggered by a single click
-  const cards = [...$("storyStack").querySelectorAll(".story")];
-  const stamp = Date.now();
-  const outputs = [];
-  // export at native size: undo the preview-only shrink while capturing
-  const stackPrevTransform = $("storyStack").style.transform;
-  $("storyStack").style.transform = "none";
-  try {
-    for (let i = 0; i < cards.length; i++) {
-      const card = cards[i];
-      // html2canvas re-requests remote images with CORS; a cached non-CORS response
-      // can make it drop the backdrop/poster. Fetch them ourselves as data URLs and
-      // swap them into the cloned card so the export always matches the preview.
-      const inlined = new Map();
-      const bgEl = card.querySelector(".sc-bg");
-      const bgUrl = bgUrlOf(bgEl);
-      let bakedBg = false;
-      if (bgUrl) {
-        const data = await urlToDataUrl(bgUrl);
-        if (data) inlined.set(bgUrl, data);
-        const bgCs = bgEl ? getComputedStyle(bgEl) : null;
-        const filterCss = bgCs ? bgCs.filter : "none";
-        const blurPx = parseFloat((filterCss.match(/blur\(([\d.]+)px\)/) || [])[1]) || 0;
-        const m = bgCs ? (bgCs.transform || "").match(/matrix\(([^,]+)/) : null;
-        const bgScale = m ? parseFloat(m[1]) || 1 : 1;
-        const src = inlined.get(bgUrl) || bgUrl;
-        // bake whenever the backdrop has a filter or a zoom/scale transform
-        if ((blurPx > 0 || bgScale !== 1) && src) {
-          const xRaw = (bgCs && bgCs.backgroundPositionX) || "50%";
-          const yRaw = (bgCs && bgCs.backgroundPositionY) || "50%";
-          const posX = xRaw.endsWith("%") ? parseFloat(xRaw) / 100 : 0.5;
-          const posY = yRaw.endsWith("%") ? parseFloat(yRaw) / 100 : 0.5;
-          const origin = ((bgCs && bgCs.transformOrigin) || "").split(" ").map(parseFloat);
-          const baked = await bakeBackdrop(src, filterCss, bgScale, posX, posY, origin[0], origin[1]);
-          if (baked) { inlined.set(bgUrl, baked); bakedBg = true; }
-        }
+/* ---------- export: one PNG per card, no archive to unpack ---------- */
+function finishExport() {
+  setExportBusy(false);
+  if (pendingRender) {
+    pendingRender = false;
+    exportSettled = true;
+    render();
+  }
+}
+function setExportStatus(message, isError) {
+  const el = $("exportStatus");
+  if (!el) return;
+  el.textContent = message || "";
+  el.className = "status" + (isError ? " err" : "");
+}
+function setExportBusy(busy) {
+  exportBusy = busy;
+  const btn = $("downloadBtn");
+  if (btn) btn.disabled = busy;
+  document.querySelectorAll("#cardDownloadsList .card-dl-btn").forEach(b => { b.disabled = busy; });
+}
+function updateExportUI(total) {
+  const btn = $("downloadBtn"), wrap = $("cardDownloads"), list = $("cardDownloadsList");
+  if (btn) {
+    btn.innerHTML = total > 1
+      ? "Download " + total + " PNGs &middot; 1080&times;1920"
+      : "Download PNG &middot; 1080&times;1920";
+    btn.disabled = exportBusy;
+  }
+  if (wrap) wrap.hidden = total < 2;
+  if (list) {
+    if (list.children.length !== total) {
+      let html = "";
+      for (let i = 0; i < total; i++) {
+        html += '<button type="button" class="card-dl-btn" data-index="' + i + '" aria-label="Download card ' + (i + 1) + ' as PNG">'
+              + '<span>Card ' + String(i + 1).padStart(2, "0") + '</span>'
+              + '<span class="card-dl-tag" aria-hidden="true">PNG &darr;</span></button>';
       }
-      for (const img of card.querySelectorAll("img")) {
-        if (/^https?:/i.test(img.src) && !inlined.has(img.src)) {
-          const data = await urlToDataUrl(img.src);
-          if (data) inlined.set(img.src, data);
-        }
-      }
-      const canvas = await html2canvas(card, {
-        scale: 1920 / card.offsetHeight,
-        useCORS: true, backgroundColor: null, logging: false,
-        onclone: (doc) => {
-          const cloned = doc.getElementById(card.id);
-          if (!cloned) return;
-          const cbg = cloned.querySelector(".sc-bg");
-          const curl = bgUrlOf(cbg);
-          if (curl && inlined.has(curl)) cbg.style.backgroundImage = 'url("' + inlined.get(curl) + '")';
-          if (cbg && bakedBg) { cbg.style.filter = "none"; cbg.style.transform = "none"; }
-          cloned.querySelectorAll("img").forEach(img => {
-            const src = img.getAttribute("src");
-            if (src && inlined.has(src)) img.setAttribute("src", inlined.get(src));
-          });
-        }
-      });
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
-      outputs.push({
-        name: "reviewstubs-" + stamp + (cards.length > 1 ? "-" + (i + 1) : "") + ".png",
-        data: new Uint8Array(await blob.arrayBuffer())
+      list.innerHTML = html;
+    }
+    list.querySelectorAll(".card-dl-btn").forEach(b => { b.disabled = exportBusy; });
+  }
+}
+
+async function renderCardPng(card, stamp, index, total) {
+  // html2canvas re-requests remote images with CORS; a cached non-CORS response
+  // can make it drop the backdrop/poster. Fetch them ourselves as data URLs and
+  // swap them into the cloned card so the export always matches the preview.
+  const inlined = new Map();
+  const bgEl = card.querySelector(".sc-bg");
+  const bgUrl = bgUrlOf(bgEl);
+  let bakedBg = false;
+  if (bgUrl) {
+    const data = await urlToDataUrl(bgUrl);
+    if (data) inlined.set(bgUrl, data);
+    const bgCs = bgEl ? getComputedStyle(bgEl) : null;
+    const filterCss = bgCs ? bgCs.filter : "none";
+    const blurPx = parseFloat((filterCss.match(/blur\(([\d.]+)px\)/) || [])[1]) || 0;
+    const m = bgCs ? (bgCs.transform || "").match(/matrix\(([^,]+)/) : null;
+    const bgScale = m ? parseFloat(m[1]) || 1 : 1;
+    const src = inlined.get(bgUrl) || bgUrl;
+    // bake whenever the backdrop has a filter or a zoom/scale transform
+    if ((blurPx > 0 || bgScale !== 1) && src) {
+      const xRaw = (bgCs && bgCs.backgroundPositionX) || "50%";
+      const yRaw = (bgCs && bgCs.backgroundPositionY) || "50%";
+      const posX = xRaw.endsWith("%") ? parseFloat(xRaw) / 100 : 0.5;
+      const posY = yRaw.endsWith("%") ? parseFloat(yRaw) / 100 : 0.5;
+      const origin = ((bgCs && bgCs.transformOrigin) || "").split(" ").map(parseFloat);
+      const baked = await bakeBackdrop(src, filterCss, bgScale, posX, posY, origin[0], origin[1]);
+      if (baked) { inlined.set(bgUrl, baked); bakedBg = true; }
+    }
+  }
+  for (const img of card.querySelectorAll("img")) {
+    if (/^https?:/i.test(img.src) && !inlined.has(img.src)) {
+      const data = await urlToDataUrl(img.src);
+      if (data) inlined.set(img.src, data);
+    }
+  }
+  const canvas = await html2canvas(card, {
+    scale: 1920 / card.offsetHeight,
+    useCORS: true, backgroundColor: null, logging: false,
+    onclone: (doc) => {
+      const cloned = doc.getElementById(card.id);
+      if (!cloned) return;
+      const cbg = cloned.querySelector(".sc-bg");
+      const curl = bgUrlOf(cbg);
+      if (curl && inlined.has(curl)) cbg.style.backgroundImage = 'url("' + inlined.get(curl) + '")';
+      if (cbg && bakedBg) { cbg.style.filter = "none"; cbg.style.transform = "none"; }
+      cloned.querySelectorAll("img").forEach(img => {
+        const src = img.getAttribute("src");
+        if (src && inlined.has(src)) img.setAttribute("src", inlined.get(src));
       });
     }
+  });
+  const blob = await new Promise((resolve, reject) => {
+    canvas.toBlob(b => b ? resolve(b) : reject(new Error("PNG encoding failed")), "image/png");
+  });
+  return {
+    name: "reviewstubs-" + stamp + (total > 1 ? "-" + (index + 1) : "") + ".png",
+    blob
+  };
+}
+
+async function renderCards(indices, stamp) {
+  const stack = $("storyStack");
+  const cards = [...stack.querySelectorAll(".story")];
+  const stackPrevTransform = stack.style.transform;
+  const outputs = [];
+  // export at native size: undo the preview-only shrink while capturing
+  stack.style.transform = "none";
+  try {
+    for (let n = 0; n < indices.length; n++) {
+      const i = indices[n];
+      setExportStatus(indices.length > 1
+        ? "Rendering " + (n + 1) + " of " + indices.length + "..."
+        : "Rendering card " + (i + 1) + "...");
+      outputs.push(await renderCardPng(cards[i], stamp, i, cards.length));
+    }
   } finally {
-    $("storyStack").style.transform = stackPrevTransform;
+    stack.style.transform = stackPrevTransform;
     applyPreviewScale();
   }
-  if (outputs.length === 1) {
-    saveBlob(new Blob([outputs[0].data], { type: "image/png" }), outputs[0].name);
-  } else if (outputs.length > 1) {
-    saveBlob(makeZip(outputs), "reviewstubs-" + stamp + ".zip");
+  return outputs;
+}
+const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function exportOne(index) {
+  if (exportBusy) return;
+  setExportBusy(true);
+  try {
+    const [out] = await renderCards([index], Date.now());
+    saveBlob(out.blob, out.name);
+    setExportStatus("Card " + (index + 1) + " saved as PNG.");
+  } catch (err) {
+    console.error("Card export failed:", err);
+    setExportStatus("Could not save this card. Please try again.", true);
+  } finally {
+    finishExport();
   }
+}
+
+$("downloadBtn").addEventListener("click", async () => {
+  if (exportBusy) return;
+  setExportBusy(true);
+  try {
+    const cards = [...$("storyStack").querySelectorAll(".story")];
+    const outputs = await renderCards(cards.map((_, i) => i), Date.now());
+    // Each card is its own PNG. Small gaps give browsers time to queue every file;
+    // if a phone only keeps the first one, the per-card buttons cover the rest.
+    for (let i = 0; i < outputs.length; i++) {
+      saveBlob(outputs[i].blob, outputs[i].name);
+      if (i < outputs.length - 1) {
+        setExportStatus("Saving " + (i + 1) + " of " + outputs.length + "...");
+        await wait(450);
+      }
+    }
+    setExportStatus(outputs.length > 1
+      ? "Saved " + outputs.length + " separate PNGs. If your browser only kept the first, tap the card buttons below."
+      : "PNG saved.");
+  } catch (err) {
+    console.error("Export failed:", err);
+    setExportStatus("Export failed. Please try again.", true);
+  } finally {
+    finishExport();
+  }
+});
+$("cardDownloadsList").addEventListener("click", (e) => {
+  const btn = e.target.closest && e.target.closest(".card-dl-btn");
+  if (!btn) return;
+  exportOne(Number(btn.dataset.index));
 });
 async function fetchTMDB(forcedTitle) {
   const status = $("fetchStatus");

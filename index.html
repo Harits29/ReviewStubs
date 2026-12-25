@@ -38,7 +38,7 @@
   <span class="specbar-lead">SPEC 09/16</span>
   <span class="specbar-item">Letterboxd review &#8594; Instagram story</span>
   <span class="specbar-item">Export 1080 &times; 1920 PNG</span>
-  <span class="specbar-item">Multi-card ZIP</span>
+  <span class="specbar-item">Individual PNG export</span>
   <span class="specbar-end">REV 2.0</span>
 </div>
 
@@ -208,6 +208,11 @@
       <h2><span class="h-num">04</span><span class="h-label">Export</span><span class="h-glyph" aria-hidden="true">Output / PNG</span></h2>
       <p class="export-spec"><span>Format</span><b>PNG</b><span>Frame</span><b>9:16</b><span>Size</span><b>1080 &times; 1920</b></p>
       <button class="btn primary" id="downloadBtn">Download PNG &middot; 1080&times;1920</button>
+      <div id="exportStatus" class="status" role="status" aria-live="polite"></div>
+      <div class="card-downloads" id="cardDownloads" hidden>
+        <div class="card-downloads-head"><span>Individual cards</span><span>One PNG per tap</span></div>
+        <div class="card-downloads-list" id="cardDownloadsList"></div>
+      </div>
     </section>
 
     <div class="deck-foot" aria-hidden="true">

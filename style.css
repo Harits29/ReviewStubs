@@ -416,6 +416,9 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .btn:hover { background:transparent; color:var(--paper); }
 .btn:active { background:#c9c9c3; color:var(--ink); }
 .btn.primary::after { content:"\2193"; margin-left:9px; }
+.btn.primary:disabled, .btn.primary:disabled:hover {
+    opacity:.45; cursor:wait; background:var(--paper); color:var(--ink); border-color:var(--paper);
+}
 .btn.ghost { background:transparent; color:var(--paper); border-color:var(--line-2); }
 .btn.ghost:hover { background:var(--paper); color:var(--ink); border-color:var(--paper); }
 .btn.ghost:active { background:#c9c9c3; }
@@ -436,6 +439,28 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     text-transform:uppercase; color:var(--dim);
 }
 .export-spec b { color:var(--paper); font-weight:400; white-space:nowrap; }
+
+/* per-card export buttons: reliable one-tap PNG saves on phones (no archive to unpack) */
+.card-downloads { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); }
+.card-downloads[hidden] { display:none; }
+.card-downloads-head {
+    display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:9px;
+    font-family:var(--ui-mono); font-size:8.5px; letter-spacing:.13em;
+    text-transform:uppercase; color:var(--mute);
+}
+.card-downloads-head span:last-child { color:var(--dim); }
+.card-downloads-list { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; }
+.card-dl-btn {
+    display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0;
+    padding:10px 11px; background:var(--ink); border:1px solid var(--line-2); border-radius:0;
+    color:var(--paper); font-family:var(--ui-mono); font-size:9px; font-weight:400;
+    letter-spacing:.1em; text-transform:uppercase; cursor:pointer;
+    transition:background .15s, color .15s, border-color .15s;
+}
+.card-dl-btn:hover { background:var(--paper); color:var(--ink); border-color:var(--paper); }
+.card-dl-btn:disabled { opacity:.4; cursor:wait; }
+.card-dl-tag { flex:none; color:var(--dim); font-size:8px; }
+.card-dl-btn:hover .card-dl-tag { color:inherit; }
 
 /* ---------- template picker ---------- */
 .templates { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
