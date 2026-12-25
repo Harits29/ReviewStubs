@@ -1755,6 +1755,29 @@ async function fetchTMDB(forcedTitle) {
   }
 }
 $("tmdbFetchBtn")?.addEventListener("click", () => fetchTMDB());
+/* ---------- UI theme: dark by default, light on demand. Card output is untouched. ---------- */
+const THEME_KEY = "reviewstubs-ui-theme";
+function applyTheme(theme) {
+  const light = theme === "light";
+  document.documentElement.dataset.theme = light ? "light" : "dark";
+  const btn = $("themeToggle"), text = $("themeToggleText"), meta = $("themeColorMeta");
+  const next = light ? "dark" : "light";
+  const label = "Switch to " + next + " mode";
+  if (btn) { btn.setAttribute("aria-label", label); btn.title = label; }
+  if (text) text.textContent = light ? "Dark" : "Light";
+  if (meta) meta.setAttribute("content", light ? "#fbfbf8" : "#0a0a0a");
+}
+function initTheme() {
+  let saved = "dark";
+  try { saved = localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark"; } catch (err) {}
+  applyTheme(saved);
+}
+$("themeToggle")?.addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  applyTheme(next);
+  try { localStorage.setItem(THEME_KEY, next); } catch (err) {}
+});
+initTheme();
 render();
 // mobile/portrait: start with the Review sheet open so the Letterboxd link field is visible
 if (mobileToolMq.matches) setActiveTool("input");
