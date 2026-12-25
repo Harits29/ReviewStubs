@@ -1358,7 +1358,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 }
 .stage.is-carousel::-webkit-scrollbar { display:none; }
 .stage.is-carousel .story-wrap { justify-content:flex-start; align-items:flex-start; }
-.stage.is-carousel .story-stack { flex-direction:row; align-items:flex-start; justify-content:flex-start; transform-origin:top left; }
+/* the stack itself is translated while a snap tween runs; keep it on its own layer */
+.stage.is-carousel .story-stack { flex-direction:row; align-items:flex-start; justify-content:flex-start; transform-origin:top left; will-change:transform; }
 /* will-change is toggled per card in JS (only the cards near the active slot), so
    off-screen cards don't each allocate a compositor layer on mobile */
 .carousel-hud {

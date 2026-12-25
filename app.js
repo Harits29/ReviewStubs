@@ -642,6 +642,8 @@ let previewScale = 1;
 let carouselPitch = 0, carouselSnapTimer = 0, carouselTouchActive = false;
 let carouselActive = -1, carouselTotal = -1, carouselRaf = 0;
 let carouselSnapRaf = 0; // rAF id while the snap tween is running
+let carouselSnapPos = 0; // visual scroll position (px) of the running snap tween
+let carouselSnapTarget = 0; // card index the running snap tween is heading to
 const CAROUSEL_CARD_FRACTION = 0.72; // active card width as a share of the stage, leaves room for neighbours
 // Cards further than this from the active slot keep one fixed pose: no per-frame
 // style writes and no will-change layer for off-screen cards (big mobile win).
@@ -677,6 +679,7 @@ function clearCarouselStyles() {
   if (stage) stage.classList.remove("is-carousel");
   stack.style.paddingLeft = "";
   stack.style.paddingRight = "";
+  stack._snapShift = 0;
   for (const card of stack.children) {
     card.style.transform = "";
     card.style.opacity = "";
@@ -744,26 +747,52 @@ function updateCarouselFromScroll(force) {
     updateCarouselHud(cards.length, active);
   }
 }
-// Animate snaps ourselves instead of scrollTo({behavior:"smooth"}): native smooth
-// scrolling delivers scroll events unevenly on phones, so the coverflow poses
-// updated in fits and starts ("stepping" from skewed to straight). Driving
-// scrollLeft and the poses from the same rAF makes it one continuous motion.
-function cancelCarouselSnap() {
+// Snap animation. Native smooth scroll and writing scrollLeft every frame both
+// force main-thread scroll commits on iOS Safari, which stutters the coverflow
+// pose ("tick tick" from skewed to straight). Instead the tween never touches
+// scrollLeft while animating: it shifts the stack with a transform (compositor
+// only) and poses the cards in the same rAF, then writes the real scroll offset
+// once on the final frame together with dropping the shift, so nothing jumps.
+// Shift the stack visually by px screen pixels. In "translateX(t) scale(s)" the
+// translation is applied after scaling, so t is already in screen px.
+function setStackShift(px) {
+  const stack = $("storyStack");
+  if (!stack) return;
+  const local = Math.round(px * 100) / 100;
+  if (stack._snapShift === local) return;
+  stack._snapShift = local;
+  stack.style.transform = local
+    ? "translateX(" + local + "px) scale(" + previewScale + ")"
+    : "scale(" + previewScale + ")";
+}
+// Stop a running snap tween. By default the visual position is baked into the
+// real scroll offset first, so a finger/wheel/resize can take over seamlessly.
+function cancelCarouselSnap(keepPosition) {
   clearTimeout(carouselSnapTimer);
   carouselSnapTimer = 0;
-  if (carouselSnapRaf) { cancelAnimationFrame(carouselSnapRaf); carouselSnapRaf = 0; }
+  const stack = $("storyStack"), stage = stack && stack.parentElement && stack.parentElement.parentElement;
+  const wasRunning = !!carouselSnapRaf;
+  if (wasRunning) { cancelAnimationFrame(carouselSnapRaf); carouselSnapRaf = 0; }
+  if (stack && stack._snapShift) {
+    if (wasRunning && keepPosition !== false && stage) stage.scrollLeft = Math.round(carouselSnapPos);
+    setStackShift(0);
+  }
 }
 function snapCarouselTo(index) {
   const stack = $("storyStack"), stage = stack && stack.parentElement && stack.parentElement.parentElement;
   if (!stack || !stage || !stack.classList.contains("is-carousel") || !carouselPitch) return;
   const cards = stack.children;
   if (!cards.length) return;
-  if (carouselSnapRaf) { cancelAnimationFrame(carouselSnapRaf); carouselSnapRaf = 0; }
-  const target = Math.max(0, Math.min(cards.length - 1, index)) * carouselPitch;
-  const start = stage.scrollLeft;
-  const distance = target - start;
-  const place = (pos) => {
-    stage.scrollLeft = pos;
+  const targetCard = Math.max(0, Math.min(cards.length - 1, index));
+  carouselSnapTarget = targetCard;
+  const target = targetCard * carouselPitch;
+  const base = stage.scrollLeft; // real scroll offset, left untouched until the tween lands
+  const running = !!carouselSnapRaf;
+  if (running) { cancelAnimationFrame(carouselSnapRaf); carouselSnapRaf = 0; }
+  // a retarget mid-tween continues from where the previous tween was visually
+  const startPos = running ? carouselSnapPos : base;
+  const distance = target - startPos;
+  const pose = (pos) => {
     const t = Math.max(0, Math.min(cards.length - 1, pos / carouselPitch));
     for (let i = 0; i < cards.length; i++) applyCarouselTransform(cards[i], i - t);
     const active = Math.round(t);
@@ -773,8 +802,16 @@ function snapCarouselTo(index) {
       updateCarouselHud(cards.length, active);
     }
   };
+  const land = (pos) => {
+    pose(pos);
+    carouselSnapPos = pos;
+    // one scroll write + dropping the shift in the same frame = no visible jump
+    stage.scrollLeft = pos;
+    stack._snapShift = 0;
+    stack.style.transform = "scale(" + previewScale + ")";
+  };
   const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (Math.abs(distance) < 0.5 || reduced) { place(target); return; }
+  if (Math.abs(distance) < 0.5 || reduced) { land(target); return; }
   const started = performance.now();
   const duration = Math.min(420, Math.max(220, 220 + Math.abs(distance) * 0.2));
   const easeOut = (p) => 1 - Math.pow(1 - p, 3);
@@ -784,15 +821,20 @@ function snapCarouselTo(index) {
     if (!st || !stg || stg !== stage || !st.classList.contains("is-carousel") || !carouselPitch
         || st.children.length !== cards.length || st.children[0] !== cards[0]) {
       carouselSnapRaf = 0;
+      setStackShift(0);
       return;
     }
     const p = Math.min(1, Math.max(0, (now - started) / duration));
-    place(start + distance * easeOut(p));
     if (p < 1) {
+      const pos = startPos + distance * easeOut(p);
+      carouselSnapPos = pos;
+      // scrollLeft stays at base, so shift the stack by the remaining scroll (px)
+      setStackShift(base - pos);
+      pose(pos);
       carouselSnapRaf = requestAnimationFrame(frame);
     } else {
       carouselSnapRaf = 0;
-      place(target); // land exactly on the page boundary
+      land(target);
     }
   };
   carouselSnapRaf = requestAnimationFrame(frame);
@@ -817,6 +859,11 @@ function applyPreviewScale() {
   const stack = $("storyStack"), wrap = stack && stack.parentElement;
   const stage = wrap && wrap.parentElement;
   if (!stack || !wrap || !stage) return;
+  // A resize during a snap tween (mobile URL bar, rotation) should rescale towards the
+  // card the tween was heading to, not snap back to whichever card is nearest mid-flight.
+  const snapTarget = carouselSnapRaf ? carouselSnapTarget : -1;
+  // bake any in-flight snap tween into scrollLeft before re-measuring the layout
+  cancelCarouselSnap();
   const cs = getComputedStyle(stage);
   const px = (v) => parseFloat(v) || 0;
   const padX = px(cs.paddingLeft) + px(cs.paddingRight);
@@ -831,7 +878,9 @@ function applyPreviewScale() {
   const carousel = cards > 1;
   // remember which card is being viewed so a rescale (sheet open, window resize) keeps it in view
   let page = 0;
-  if (cards > 1 && carouselPitch > 0) {
+  if (snapTarget >= 0) {
+    page = snapTarget;
+  } else if (cards > 1 && carouselPitch > 0) {
     page = Math.round(stage.scrollLeft / carouselPitch);
   }
   const innerW = Math.max(160, stage.clientWidth - padX);
@@ -861,7 +910,6 @@ function applyPreviewScale() {
     wrap.style.width = Math.ceil(stack.offsetWidth * scale) + "px";
     carouselPitch = (1080 + gap) * scale;
     page = Math.max(0, Math.min(cards - 1, page));
-    cancelCarouselSnap(); // a resize/re-render must not fight a running snap tween
     stage.scrollLeft = Math.round(page * carouselPitch);
     updateCarouselFromScroll(true);
     // the HUD is fixed to the viewport; it only needs re-anchoring on layout changes
