@@ -834,6 +834,7 @@ function poseCarouselAt(pos) {
   }
 }
 function snapCarouselTo(index) {
+  if (exportBusy) return; // never pose the deck mid-capture
   const stack = $("storyStack"), stage = stack && stack.parentElement && stack.parentElement.parentElement;
   if (!stack || !stage || !stack.classList.contains("is-carousel") || !carouselPitch) return;
   const cards = stack.children;
@@ -999,10 +1000,10 @@ function updateBackdropHint(carousel) {
   stage.addEventListener("scroll", () => {
     const stack = $("storyStack");
     // A snap tween already poses every frame and owns scrollLeft; ignore its scroll events.
-    if (!stack || !stack.classList.contains("is-carousel") || carouselRaf || carouselSnapRaf) return;
+    if (exportBusy || !stack || !stack.classList.contains("is-carousel") || carouselRaf || carouselSnapRaf) return;
     carouselRaf = requestAnimationFrame(() => {
       carouselRaf = 0;
-      if (carouselSnapRaf) return;
+      if (exportBusy || carouselSnapRaf) return;
       const st = $("storyStack");
       if (!st || !st.classList.contains("is-carousel")) return;
       updateCarouselFromScroll();
@@ -1014,7 +1015,7 @@ function updateBackdropHint(carousel) {
   // pose cancels the shift exactly, so it stays centred while neighbours slide.
   stage.addEventListener("touchstart", (e) => {
     const stack = $("storyStack");
-    if (!stack || !stack.classList.contains("is-carousel") || !carouselPitch) return;
+    if (exportBusy || !stack || !stack.classList.contains("is-carousel") || !carouselPitch) return;
     if (e.touches.length !== 1) { touchAxis = "y"; return; } // multi-touch: leave it to the browser
     cancelCarouselSnap(); // grabs mid-snap from the card's resting position
     const t = e.touches[0];
@@ -1028,7 +1029,7 @@ function updateBackdropHint(carousel) {
     touchVel = 0;
   }, { passive: true });
   stage.addEventListener("touchmove", (e) => {
-    if (!carouselTouchActive) return;
+    if (!carouselTouchActive || exportBusy) return;
     const stack = $("storyStack");
     if (!stack || !stack.classList.contains("is-carousel") || !carouselPitch || e.touches.length !== 1) {
       carouselTouchActive = false;
@@ -1078,10 +1079,17 @@ function updateBackdropHint(carousel) {
   stage.addEventListener("touchend", endTouch, { passive: true });
   stage.addEventListener("touchcancel", endTouch, { passive: true });
 })();
-let previewRaf = 0;
+let previewRaf = 0, previewDeferred = false;
 function queuePreviewScale() {
+  // never rescale the stack mid-export: the capture needs every card at its native
+  // 1080x1920 box; a resize/URL-bar event during capture would shrink the later cards
+  if (exportBusy) { previewDeferred = true; return; }
   if (previewRaf) return;
-  previewRaf = requestAnimationFrame(() => { previewRaf = 0; applyPreviewScale(); });
+  previewRaf = requestAnimationFrame(() => {
+    previewRaf = 0;
+    if (exportBusy) { previewDeferred = true; return; }
+    applyPreviewScale();
+  });
 }
 window.addEventListener("resize", queuePreviewScale);
 window.addEventListener("orientationchange", queuePreviewScale);
@@ -1920,8 +1928,12 @@ function finishExport() {
   setExportBusy(false);
   if (pendingRender) {
     pendingRender = false;
+    previewDeferred = false; // render() rescales anyway
     exportSettled = true;
     render();
+  } else if (previewDeferred) {
+    previewDeferred = false;
+    queuePreviewScale();
   }
 }
 function setExportStatus(message, isError) {
@@ -1965,6 +1977,79 @@ function updateExportUI(total) {
   }
 }
 
+// Our own already-loaded stylesheets. html2canvas clones the page into a hidden iframe
+// and leaves <link rel="stylesheet"> pointing at the network: if that re-fetch fails or
+// stalls (flaky mobile connection, offline, cache disabled) the clone renders unstyled,
+// the canvas comes out 0px wide and encoding fails. Inline our rules into the clone so
+// it never depends on the network for layout.
+let localCssText = null;
+function localCss() {
+  if (localCssText !== null) return localCssText;
+  const parts = [];
+  for (const sheet of document.styleSheets) {
+    const href = sheet.href || "";
+    // cross-origin sheets (Google Fonts) cannot be read and are left to the browser
+    if (href && !href.startsWith(location.origin + "/")) continue;
+    try {
+      for (const rule of sheet.cssRules) parts.push(rule.cssText);
+    } catch (err) { /* unreadable sheet: keep its <link> */ }
+  }
+  localCssText = parts.join("\n");
+  return localCssText;
+}
+function hardenClone(doc) {
+  const css = localCss();
+  if (!css || !doc) return;
+  let injected = false;
+  doc.querySelectorAll('link[rel="stylesheet"]').forEach(link => {
+    const href = link.getAttribute("href") || "";
+    if (href && /^(https?:)?\/\//i.test(href) && !href.startsWith(location.origin + "/")) return;
+    if (injected) { link.remove(); return; }
+    const style = doc.createElement("style");
+    style.textContent = css;
+    link.parentNode.replaceChild(style, link);
+    injected = true;
+  });
+  if (!injected && doc.head) {
+    const style = doc.createElement("style");
+    style.textContent = css;
+    doc.head.appendChild(style);
+  }
+}
+function canvasToBlob(canvas) {
+  return new Promise((resolve) => {
+    try { canvas.toBlob(b => resolve(b || null), "image/png"); }
+    catch (err) { resolve(null); }
+  });
+}
+function dataUrlToBlob(dataUrl) {
+  const comma = String(dataUrl || "").indexOf(",");
+  if (comma < 0) return null;
+  const mime = (dataUrl.slice(0, comma).match(/^data:([^;]+)/) || [])[1] || "image/png";
+  const bin = atob(dataUrl.slice(comma + 1));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+async function encodeCardPng(canvas) {
+  // a zero-width/height canvas means the capture collapsed (e.g. an unstyled clone);
+  // encoding it yields null / "data:," so report it as a retryable capture failure
+  if (!canvas || canvas.width < 2 || canvas.height < 2) throw new Error("Empty capture");
+  let blob = await canvasToBlob(canvas);
+  if (blob && blob.size) return blob;
+  // some engines (notably mobile Safari under memory pressure) hand back null from
+  // toBlob; data-URL encoding is the fallback (throws SecurityError if tainted)
+  blob = dataUrlToBlob(canvas.toDataURL("image/png"));
+  if (!blob || !blob.size) throw new Error("PNG encoding failed");
+  return blob;
+}
+async function inlineExportUrl(url) {
+  const first = await urlToDataUrl(url);
+  if (first) return first;
+  // one quick retry for a transient network / proxy hiccup
+  await wait(150);
+  return urlToDataUrl(url);
+}
 async function renderCardPng(card, stamp, index, total) {
   // html2canvas re-requests remote images with CORS; a cached non-CORS response
   // can make it drop the backdrop/poster. Fetch them ourselves as data URLs and
@@ -1974,7 +2059,7 @@ async function renderCardPng(card, stamp, index, total) {
   const bgUrl = bgUrlOf(bgEl);
   let bakedBg = false;
   if (bgUrl) {
-    const data = await urlToDataUrl(bgUrl);
+    const data = await inlineExportUrl(bgUrl);
     if (data) inlined.set(bgUrl, data);
     const bgCs = bgEl ? getComputedStyle(bgEl) : null;
     const filterCss = bgCs ? bgCs.filter : "none";
@@ -1995,38 +2080,55 @@ async function renderCardPng(card, stamp, index, total) {
   }
   for (const img of card.querySelectorAll("img")) {
     if (/^https?:/i.test(img.src) && !inlined.has(img.src)) {
-      const data = await urlToDataUrl(img.src);
+      const data = await inlineExportUrl(img.src);
       if (data) inlined.set(img.src, data);
     }
   }
-  const canvas = await html2canvas(card, {
-    scale: 1920 / card.offsetHeight,
-    useCORS: true, backgroundColor: null, logging: false,
-    onclone: (doc) => {
-      const cloned = doc.getElementById(card.id);
-      if (!cloned) return;
-      const cbg = cloned.querySelector(".sc-bg");
-      const curl = bgUrlOf(cbg);
-      if (curl && inlined.has(curl)) cbg.style.backgroundImage = 'url("' + inlined.get(curl) + '")';
-      if (cbg && bakedBg) { cbg.style.filter = "none"; cbg.style.transform = "none"; }
-      cloned.querySelectorAll("img").forEach(img => {
-        const src = img.getAttribute("src");
-        if (src && inlined.has(src)) img.setAttribute("src", inlined.get(src));
+  const name = "reviewstubs-" + stamp + (total > 1 ? "-" + (index + 1) : "") + ".png";
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const canvas = await html2canvas(card, {
+        scale: 1920 / (card.offsetHeight || 1920),
+        useCORS: true, backgroundColor: null, logging: false,
+        onclone: (doc) => {
+          hardenClone(doc);
+          const cloned = doc.getElementById(card.id);
+          if (!cloned) return;
+          const cbg = cloned.querySelector(".sc-bg");
+          const curl = bgUrlOf(cbg);
+          if (cbg) {
+            if (curl && inlined.has(curl)) cbg.style.backgroundImage = 'url("' + inlined.get(curl) + '")';
+            // an image we could not inline stays remote: a cached non-CORS copy would
+            // taint the canvas and kill encoding, so leave it out of the capture
+            else if (curl && !/^(data:|blob:)/i.test(curl)) cbg.style.backgroundImage = "none";
+            if (bakedBg) { cbg.style.filter = "none"; cbg.style.transform = "none"; }
+          }
+          cloned.querySelectorAll("img").forEach(img => {
+            const src = img.getAttribute("src");
+            const data = (src && inlined.get(src)) || inlined.get(img.src);
+            if (data) img.setAttribute("src", data);
+            else if (src && !/^(data:|blob:)/i.test(src)) img.removeAttribute("src");
+          });
+        }
       });
+      const blob = await encodeCardPng(canvas);
+      return { name, blob };
+    } catch (err) {
+      lastErr = err;
+      console.warn("Card capture attempt " + (attempt + 1) + " failed:", err);
+      if (attempt === 0) await wait(150);
     }
-  });
-  const blob = await new Promise((resolve, reject) => {
-    canvas.toBlob(b => b ? resolve(b) : reject(new Error("PNG encoding failed")), "image/png");
-  });
-  return {
-    name: "reviewstubs-" + stamp + (total > 1 ? "-" + (index + 1) : "") + ".png",
-    blob
-  };
+  }
+  throw lastErr || new Error("PNG encoding failed");
 }
 
 async function renderCards(indices, stamp) {
   const stack = $("storyStack");
   const cards = [...stack.querySelectorAll(".story")];
+  // stop any snap tween/timer so it cannot rewrite the stack transform mid-capture,
+  // and bake its position into scrollLeft before the poses are recorded
+  cancelCarouselSnap();
   const stackPrevTransform = stack.style.transform;
   // carousel mode poses each card with its own inline transform/opacity; html2canvas
   // captures those as-is, so a side card comes out rotated, shrunk and clipped.
