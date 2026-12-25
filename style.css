@@ -138,11 +138,6 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     font-size:20px; line-height:1; letter-spacing:-.02em; text-transform:uppercase;
     color:var(--paper); white-space:nowrap;
 }
-.topbar-sub {
-    font-family:var(--ui-mono); font-size:8.5px; line-height:1.2;
-    letter-spacing:.13em; color:var(--mute); text-transform:uppercase; white-space:nowrap;
-}
-.topbar-sub .ascii-arrow { color:var(--paper); padding:0 2px; }
 .topbar-ascii {
     display:flex; flex-direction:column; justify-content:center; gap:2px;
     padding-left:24px; border-left:1px solid var(--line);
@@ -196,8 +191,19 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 }
 .specbar span { flex:none; }
 .specbar-lead { color:var(--paper); }
-.specbar-item { padding-left:26px; border-left:1px solid var(--line); }
 .specbar-end { margin-left:auto; color:var(--mute); }
+/* rotating movie-quote ticker: the strip's flexible middle slot */
+.specbar .specbar-quote {
+    flex:1 1 auto; display:flex; align-items:baseline; gap:10px;
+    min-width:0; overflow:hidden; padding-left:26px; border-left:1px solid var(--line);
+    transition:opacity .3s ease, transform .3s ease;
+}
+.specbar-quote.is-out { opacity:0; transform:translateY(-4px); }
+.specbar-quote .sq-text {
+    flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis;
+    text-transform:none; letter-spacing:.035em; font-size:10.5px; color:var(--mute);
+}
+.specbar-quote .sq-by { color:var(--paper); }
 
 /* ---------- layout ---------- */
 .layout {
@@ -611,11 +617,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     .brand-name { font-size:18px; }
     .topbar { gap:16px; padding:10px 20px; }
     .specbar { padding:0 20px; gap:18px; }
-    .specbar-item { padding-left:18px; }
-    .specbar-item:nth-of-type(4) { display:none; }
-}
-@media (max-width:1040px) {
-    .specbar-item:nth-of-type(3) { display:none; }
+    .specbar .specbar-quote { padding-left:18px; }
 }
 @media (max-width:920px) {
     body { display:flex; height:100vh; height:100dvh; overflow:hidden; }
@@ -690,7 +692,6 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     .brand { gap:10px; }
     .brand-name { font-size:18px; }
     .brand-mark { grid-template-columns:repeat(2, 8px); grid-template-rows:repeat(2, 8px); width:18px; height:18px; }
-    .topbar-sub { font-size:7.5px; letter-spacing:.08em; }
     .topbar-signal { font-size:8px; gap:6px; }
     .topbar-row { gap:10px; }
     .theme-toggle { min-height:28px; padding:5px 9px; }

@@ -1794,3 +1794,35 @@ if (document.fonts && document.fonts.ready) {
   tick();
   setInterval(tick, 1000);
 })();
+// movie-quote ticker in the spec strip: fades to the next quote every few seconds
+const MOVIE_QUOTES = [
+  { text: "Here's looking at you, kid.", film: "Casablanca", year: 1942 },
+  { text: "May the Force be with you.", film: "Star Wars", year: 1977 },
+  { text: "I'm gonna make him an offer he can't refuse.", film: "The Godfather", year: 1972 },
+  { text: "Life is like a box of chocolates. You never know what you're gonna get.", film: "Forrest Gump", year: 1994 },
+  { text: "You're gonna need a bigger boat.", film: "Jaws", year: 1975 },
+  { text: "Roads? Where we're going, we don't need roads.", film: "Back to the Future", year: 1985 },
+  { text: "I'll be back.", film: "The Terminator", year: 1984 },
+  { text: "You can't handle the truth!", film: "A Few Good Men", year: 1992 },
+  { text: "Frankly, my dear, I don't give a damn.", film: "Gone with the Wind", year: 1939 },
+  { text: "To infinity and beyond!", film: "Toy Story", year: 1995 }
+];
+(() => {
+  const box = $("specbarQuote"), textEl = $("specbarQuoteText"), byEl = $("specbarQuoteBy");
+  if (!box || !textEl || !byEl) return;
+  let i = Math.floor(Math.random() * MOVIE_QUOTES.length);
+  const paint = () => {
+    const q = MOVIE_QUOTES[i];
+    textEl.textContent = "\u201C" + q.text + "\u201D";
+    byEl.textContent = "\u2014 " + q.film + " (" + q.year + ")";
+  };
+  const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  paint();
+  setInterval(() => {
+    if (document.hidden) return;
+    i = (i + 1) % MOVIE_QUOTES.length;
+    if (calm) { paint(); return; }
+    box.classList.add("is-out");
+    setTimeout(() => { paint(); box.classList.remove("is-out"); }, 300);
+  }, 6000);
+})();
