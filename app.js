@@ -600,6 +600,7 @@ function render() {
 let previewScale = 1;
 let carouselPitch = 0, carouselSnapTimer = 0, carouselTouchActive = false;
 let carouselActive = -1, carouselTotal = -1, carouselRaf = 0;
+let carouselSnapRaf = 0; // rAF id while the snap tween is running
 const CAROUSEL_CARD_FRACTION = 0.72; // active card width as a share of the stage, leaves room for neighbours
 // Cards further than this from the active slot keep one fixed pose: no per-frame
 // style writes and no will-change layer for off-screen cards (big mobile win).
@@ -649,6 +650,9 @@ function clearCarouselStyles() {
   carouselActive = -1;
   carouselTotal = -1;
   if (carouselRaf) { cancelAnimationFrame(carouselRaf); carouselRaf = 0; }
+  if (carouselSnapRaf) { cancelAnimationFrame(carouselSnapRaf); carouselSnapRaf = 0; }
+  clearTimeout(carouselSnapTimer);
+  carouselSnapTimer = 0;
 }
 // the HUD is fixed to the viewport; anchor it over the bottom of the stage so it
 // stays put even while the stage scrolls sideways through the cards
@@ -699,26 +703,73 @@ function updateCarouselFromScroll(force) {
     updateCarouselHud(cards.length, active);
   }
 }
-function scrollToCarouselPage(i) {
+// Animate snaps ourselves instead of scrollTo({behavior:"smooth"}): native smooth
+// scrolling delivers scroll events unevenly on phones, so the coverflow poses
+// updated in fits and starts ("stepping" from skewed to straight). Driving
+// scrollLeft and the poses from the same rAF makes it one continuous motion.
+function cancelCarouselSnap() {
+  clearTimeout(carouselSnapTimer);
+  carouselSnapTimer = 0;
+  if (carouselSnapRaf) { cancelAnimationFrame(carouselSnapRaf); carouselSnapRaf = 0; }
+}
+function snapCarouselTo(index) {
   const stack = $("storyStack"), stage = stack && stack.parentElement && stack.parentElement.parentElement;
-  if (!stack || !stage || !carouselPitch) return;
-  const cards = stack.children.length;
-  if (!cards) return;
-  const target = Math.max(0, Math.min(cards - 1, i)) * carouselPitch;
-  stage.scrollTo({ left: target, top: stage.scrollTop, behavior: "smooth" });
+  if (!stack || !stage || !stack.classList.contains("is-carousel") || !carouselPitch) return;
+  const cards = stack.children;
+  if (!cards.length) return;
+  if (carouselSnapRaf) { cancelAnimationFrame(carouselSnapRaf); carouselSnapRaf = 0; }
+  const target = Math.max(0, Math.min(cards.length - 1, index)) * carouselPitch;
+  const start = stage.scrollLeft;
+  const distance = target - start;
+  const place = (pos) => {
+    stage.scrollLeft = pos;
+    const t = Math.max(0, Math.min(cards.length - 1, pos / carouselPitch));
+    for (let i = 0; i < cards.length; i++) applyCarouselTransform(cards[i], i - t);
+    const active = Math.round(t);
+    if (active !== carouselActive || cards.length !== carouselTotal) {
+      carouselActive = active;
+      carouselTotal = cards.length;
+      updateCarouselHud(cards.length, active);
+    }
+  };
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (Math.abs(distance) < 0.5 || reduced) { place(target); return; }
+  const started = performance.now();
+  const duration = Math.min(420, Math.max(220, 220 + Math.abs(distance) * 0.2));
+  const easeOut = (p) => 1 - Math.pow(1 - p, 3);
+  const frame = (now) => {
+    // Abort if the carousel was rebuilt or torn down mid-animation.
+    const st = $("storyStack"), stg = st && st.parentElement && st.parentElement.parentElement;
+    if (!st || !stg || stg !== stage || !st.classList.contains("is-carousel") || !carouselPitch
+        || st.children.length !== cards.length || st.children[0] !== cards[0]) {
+      carouselSnapRaf = 0;
+      return;
+    }
+    const p = Math.min(1, Math.max(0, (now - started) / duration));
+    place(start + distance * easeOut(p));
+    if (p < 1) {
+      carouselSnapRaf = requestAnimationFrame(frame);
+    } else {
+      carouselSnapRaf = 0;
+      place(target); // land exactly on the page boundary
+    }
+  };
+  carouselSnapRaf = requestAnimationFrame(frame);
+}
+function scrollToCarouselPage(i) {
+  clearTimeout(carouselSnapTimer);
+  carouselSnapTimer = 0;
+  snapCarouselTo(i);
 }
 function scheduleCarouselSnap() {
   clearTimeout(carouselSnapTimer);
   carouselSnapTimer = setTimeout(() => {
+    carouselSnapTimer = 0;
     const stack = $("storyStack"), stage = stack && stack.parentElement && stack.parentElement.parentElement;
     if (!stack || !stage || !stack.classList.contains("is-carousel") || !carouselPitch || carouselTouchActive) return;
     const cards = stack.children.length;
     if (!cards) return;
-    const cur = stage.scrollLeft / carouselPitch;
-    const dest = Math.max(0, Math.min(cards - 1, Math.round(cur))) * carouselPitch;
-    if (Math.abs(dest - stage.scrollLeft) > 1.5) {
-      stage.scrollTo({ left: dest, top: stage.scrollTop, behavior: "smooth" });
-    }
+    snapCarouselTo(Math.round(stage.scrollLeft / carouselPitch));
   }, 150);
 }
 function applyPreviewScale() {
@@ -769,6 +820,7 @@ function applyPreviewScale() {
     wrap.style.width = Math.ceil(stack.offsetWidth * scale) + "px";
     carouselPitch = (1080 + gap) * scale;
     page = Math.max(0, Math.min(cards - 1, page));
+    cancelCarouselSnap(); // a resize/re-render must not fight a running snap tween
     stage.scrollLeft = Math.round(page * carouselPitch);
     updateCarouselFromScroll(true);
     // the HUD is fixed to the viewport; it only needs re-anchoring on layout changes
@@ -808,9 +860,11 @@ function updateBackdropHint(carousel) {
   // so the pose is computed once and never blocks the scroll with layout reads.
   stage.addEventListener("scroll", () => {
     const stack = $("storyStack");
-    if (!stack || !stack.classList.contains("is-carousel") || carouselRaf) return;
+    // A snap tween already poses every frame and owns scrollLeft; ignore its scroll events.
+    if (!stack || !stack.classList.contains("is-carousel") || carouselRaf || carouselSnapRaf) return;
     carouselRaf = requestAnimationFrame(() => {
       carouselRaf = 0;
+      if (carouselSnapRaf) return;
       const st = $("storyStack");
       if (!st || !st.classList.contains("is-carousel")) return;
       updateCarouselFromScroll();
@@ -821,7 +875,7 @@ function updateBackdropHint(carousel) {
     const stack = $("storyStack");
     if (stack && stack.classList.contains("is-carousel")) {
       carouselTouchActive = true;
-      clearTimeout(carouselSnapTimer);
+      cancelCarouselSnap(); // grabbing mid-snap hands control straight back to the finger
     }
   }, { passive: true });
   const endTouch = () => {
@@ -926,6 +980,7 @@ $("storyStack").addEventListener("wheel", (e) => {
     e.preventDefault();
     let delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if (e.deltaMode === 1) delta *= 32; // line-mode wheels
+    cancelCarouselSnap(); // user input wins over an in-flight snap tween
     stage.scrollLeft += delta;
     scheduleCarouselSnap();
     return;
