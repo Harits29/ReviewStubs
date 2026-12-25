@@ -1356,6 +1356,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     overscroll-behavior-x:contain;
     scrollbar-width:none;
     -webkit-overflow-scrolling:touch;
+    /* finger drags drive the deck in JS (active card stays centred); only vertical panning is native */
+    touch-action:pan-y;
 }
 .stage.is-carousel::-webkit-scrollbar { display:none; }
 .stage.is-carousel .story-wrap { justify-content:flex-start; align-items:flex-start; }

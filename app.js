@@ -649,6 +649,11 @@ let carouselActive = -1, carouselTotal = -1, carouselRaf = 0;
 let carouselSnapRaf = 0; // rAF id while the snap tween is running
 let carouselSnapPos = 0; // visual scroll position (px) of the running snap tween
 let carouselSnapTarget = 0; // card index the running snap tween is heading to
+// touch drag state: finger movement is applied as a stack shift + card poses, never as
+// native scroll, so the active card stays pinned in the centre while neighbours slide
+let touchStartX = 0, touchStartY = 0, touchBase = 0, touchPos = 0;
+let touchAxis = "", touchLastT = 0, touchVel = 0; // vel in scroll px per ms
+const TOUCH_LOCK_PX = 6;
 const CAROUSEL_CARD_FRACTION = 0.72; // active card width as a share of the stage, leaves room for neighbours
 // Stacked-deck pose (all in unscaled card px): the next/previous card sits just
 // behind the active card, shifted sideways and slightly down, so it peeks out
@@ -812,6 +817,22 @@ function cancelCarouselSnap(keepPosition) {
     setStackShift(0);
   }
 }
+// Pose every card for a visual scroll position (px from the first card's slot) and
+// refresh the HUD. Reads no layout, so it is safe inside rAF/touchmove handlers.
+function poseCarouselAt(pos) {
+  const stack = $("storyStack");
+  if (!stack || !stack.classList.contains("is-carousel") || !carouselPitch) return;
+  const cards = stack.children;
+  if (!cards.length) return;
+  const t = Math.max(0, Math.min(cards.length - 1, pos / carouselPitch));
+  for (let i = 0; i < cards.length; i++) applyCarouselTransform(cards[i], i - t);
+  const active = Math.round(t);
+  if (active !== carouselActive || cards.length !== carouselTotal) {
+    carouselActive = active;
+    carouselTotal = cards.length;
+    updateCarouselHud(cards.length, active);
+  }
+}
 function snapCarouselTo(index) {
   const stack = $("storyStack"), stage = stack && stack.parentElement && stack.parentElement.parentElement;
   if (!stack || !stage || !stack.classList.contains("is-carousel") || !carouselPitch) return;
@@ -826,18 +847,8 @@ function snapCarouselTo(index) {
   // a retarget mid-tween continues from where the previous tween was visually
   const startPos = running ? carouselSnapPos : base;
   const distance = target - startPos;
-  const pose = (pos) => {
-    const t = Math.max(0, Math.min(cards.length - 1, pos / carouselPitch));
-    for (let i = 0; i < cards.length; i++) applyCarouselTransform(cards[i], i - t);
-    const active = Math.round(t);
-    if (active !== carouselActive || cards.length !== carouselTotal) {
-      carouselActive = active;
-      carouselTotal = cards.length;
-      updateCarouselHud(cards.length, active);
-    }
-  };
   const land = (pos) => {
-    pose(pos);
+    poseCarouselAt(pos);
     carouselSnapPos = pos;
     // one scroll write + dropping the shift in the same frame = no visible jump
     stage.scrollLeft = pos;
@@ -864,7 +875,7 @@ function snapCarouselTo(index) {
       carouselSnapPos = pos;
       // scrollLeft stays at base, so shift the stack by the remaining scroll (px)
       setStackShift(base - pos);
-      pose(pos);
+      poseCarouselAt(pos);
       carouselSnapRaf = requestAnimationFrame(frame);
     } else {
       carouselSnapRaf = 0;
@@ -998,17 +1009,71 @@ function updateBackdropHint(carousel) {
       if (!carouselTouchActive) scheduleCarouselSnap();
     });
   }, { passive: true });
-  stage.addEventListener("touchstart", () => {
+  // Touch drag: horizontal finger movement poses the cards directly (stack shift +
+  // per-card transform) instead of scrolling the stage natively. The active card's
+  // pose cancels the shift exactly, so it stays centred while neighbours slide.
+  stage.addEventListener("touchstart", (e) => {
     const stack = $("storyStack");
-    if (stack && stack.classList.contains("is-carousel")) {
-      carouselTouchActive = true;
-      cancelCarouselSnap(); // grabbing mid-snap hands control straight back to the finger
-    }
+    if (!stack || !stack.classList.contains("is-carousel") || !carouselPitch) return;
+    if (e.touches.length !== 1) { touchAxis = "y"; return; } // multi-touch: leave it to the browser
+    cancelCarouselSnap(); // grabs mid-snap from the card's resting position
+    const t = e.touches[0];
+    carouselTouchActive = true;
+    touchAxis = "";
+    touchStartX = t.clientX;
+    touchStartY = t.clientY;
+    touchBase = stage.scrollLeft;
+    touchPos = touchBase;
+    touchLastT = performance.now();
+    touchVel = 0;
   }, { passive: true });
+  stage.addEventListener("touchmove", (e) => {
+    if (!carouselTouchActive) return;
+    const stack = $("storyStack");
+    if (!stack || !stack.classList.contains("is-carousel") || !carouselPitch || e.touches.length !== 1) {
+      carouselTouchActive = false;
+      return;
+    }
+    const t = e.touches[0];
+    const dx = t.clientX - touchStartX, dy = t.clientY - touchStartY;
+    if (!touchAxis) {
+      if (Math.abs(dx) < TOUCH_LOCK_PX && Math.abs(dy) < TOUCH_LOCK_PX) return;
+      // horizontal intent drives the deck; vertical intent is left to native scrolling
+      touchAxis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      if (touchAxis === "y") { carouselTouchActive = false; return; }
+    }
+    if (touchAxis !== "x") return;
+    if (e.cancelable) e.preventDefault(); // swallow native pan so the card cannot follow the finger
+    const cards = stack.children;
+    const maxPos = Math.max(0, (cards.length - 1) * carouselPitch);
+    const pos = Math.max(0, Math.min(maxPos, touchBase - dx));
+    const now = performance.now();
+    const dt = now - touchLastT;
+    if (dt > 0) touchVel = (pos - touchPos) / dt;
+    touchLastT = now;
+    touchPos = pos;
+    setStackShift(touchBase - pos); // scrollLeft stays at base; the shift moves the strip
+    poseCarouselAt(pos);
+  }, { passive: false });
   const endTouch = () => {
     if (!carouselTouchActive) return;
+    const wasDrag = touchAxis === "x";
     carouselTouchActive = false;
-    scheduleCarouselSnap();
+    touchAxis = "";
+    if (!wasDrag) return;
+    const stack = $("storyStack");
+    const stg = stack && stack.parentElement && stack.parentElement.parentElement;
+    if (!stack || !stg || !stack.classList.contains("is-carousel") || !carouselPitch) return;
+    // Bake the dragged position into real scrollLeft in the same frame the shift
+    // drops (net zero movement), then let the snap tween take over from there.
+    stg.scrollLeft = Math.round(touchPos);
+    stack._snapShift = 0;
+    stack.style.transform = "scale(" + previewScale + ")";
+    const cards = stack.children.length;
+    // a quick flick carries to the next card; otherwise settle on the nearest one
+    const flick = Math.max(-1, Math.min(1, (touchVel * 180) / carouselPitch));
+    const index = Math.round(touchPos / carouselPitch + flick);
+    snapCarouselTo(Math.max(0, Math.min(cards - 1, index)));
   };
   stage.addEventListener("touchend", endTouch, { passive: true });
   stage.addEventListener("touchcancel", endTouch, { passive: true });
