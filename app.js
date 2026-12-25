@@ -663,9 +663,7 @@ function applyPreviewScale() {
   let scale = (carousel ? innerW * CAROUSEL_CARD_FRACTION : innerW - 20) / 1080;
   if (bounded) {
     // shrink so the card fits fully in view, no cut-off at the bottom
-    const head = stage.querySelector(".stage-head");
-    const headH = head ? head.offsetHeight + px(getComputedStyle(head).marginBottom) : 0;
-    const availH = Math.max(240, stage.clientHeight - padY - headH - 28);
+    const availH = Math.max(240, stage.clientHeight - padY - 12);
     scale = Math.min(scale, availH / 1920);
   }
   scale = Math.min(0.62, Math.max(0.14, scale));

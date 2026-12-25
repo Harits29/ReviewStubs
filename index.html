@@ -12,42 +12,42 @@
 <body>
 <header class="topbar">
   <div class="brand">
-    <span class="brand-star" aria-hidden="true">&#10022;</span>
+    <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
     <span class="brand-stack">
       <span class="brand-name">ReviewStubs</span>
-      <span class="topbar-sub"><b>LB REVIEW</b> <span class="ascii-arrow">-&gt;</span> INSTAGRAM STORY</span>
+      <span class="topbar-sub">Letterboxd review <span class="ascii-arrow">&#8594;</span> Instagram story</span>
     </span>
   </div>
   <div class="topbar-ascii" aria-hidden="true">
-    <span>+--------------+</span>
-    <span>| 9:16 // 1080 |</span>
-    <span>+--------------+</span>
+    <span>MU-TH-UR 6000</span>
+    <span>INTERFACE / 09</span>
   </div>
   <div class="topbar-side">
     <div class="topbar-meta" aria-hidden="true">
       <span>STORY 9:16</span>
       <span>1080 &times; 1920</span>
-      <span>6 TPL</span>
+      <span>06 FORMATS</span>
     </div>
     <div class="topbar-signal" aria-hidden="true">
-      <i class="led"></i><span>SIGNAL OK</span><span class="clock" id="uiClock">--:--:--</span>
+      <i class="led"></i><span>ONLINE</span><span class="clock" id="uiClock">--:--:--</span>
     </div>
   </div>
 </header>
 
-<div class="ticker" aria-hidden="true">
-  <div class="ticker-track">
-    <span class="ticker-set">&#10022; REVIEWSTUBS // TERMINAL <i>&#9632;</i> LETTERBOXD REVIEW -&gt; INSTAGRAM STORY <i>&#9632;</i> 6 STORY TEMPLATES <i>&#9632;</i> EXPORT 1080&times;1920 PNG <i>&#9632;</i> MULTI-CARD ZIP <i>&#9632;</i> STYLE IT YOUR WAY <i>&#9632;</i></span>
-    <span class="ticker-set">&#10022; REVIEWSTUBS // TERMINAL <i>&#9632;</i> LETTERBOXD REVIEW -&gt; INSTAGRAM STORY <i>&#9632;</i> 6 STORY TEMPLATES <i>&#9632;</i> EXPORT 1080&times;1920 PNG <i>&#9632;</i> MULTI-CARD ZIP <i>&#9632;</i> STYLE IT YOUR WAY <i>&#9632;</i></span>
-  </div>
+<div class="specbar" aria-hidden="true">
+  <span class="specbar-lead">SPEC 09/16</span>
+  <span class="specbar-item">Letterboxd review &#8594; Instagram story</span>
+  <span class="specbar-item">Export 1080 &times; 1920 PNG</span>
+  <span class="specbar-item">Multi-card ZIP</span>
+  <span class="specbar-end">REV 2.0</span>
 </div>
 
 <main class="layout">
   <aside class="controls">
     <div class="deck-head" aria-hidden="true">
-      <span>// CONTROL DECK</span>
-      <span class="deck-noise">&#9618;&#9617;&#9619;&#9618;&#9617;&#9619;</span>
-      <span>CH.01</span>
+      <span>Control deck</span>
+      <span class="deck-noise">&#9642; &#9643; &#9642; &#9643;</span>
+      <span>SEC. 01&#8212;04</span>
     </div>
 
     <!-- mobile/portrait: horizontal tool bar under the preview card -->
@@ -59,12 +59,12 @@
     </nav>
 
     <section class="panel panel--input" id="panelInput">
-      <h2><span class="h-num">01</span><span class="h-label">Review</span><span class="h-glyph" aria-hidden="true">[&#9632;&#9633;&#9633;]</span></h2>
+      <h2><span class="h-num">01</span><span class="h-label">Review</span><span class="h-glyph" aria-hidden="true">Input / Link</span></h2>
       <label class="field"><span>Letterboxd review link</span>
         <input type="url" id="lbUrl" placeholder="https://letterboxd.com/username/review/...">
       </label>
       <button class="btn" id="fetchBtn">Fetch review</button>
-      <div id="fetchStatus" class="status"></div>
+      <div id="fetchStatus" class="status" role="status" aria-live="polite"></div>
       <details class="manual-entry" id="manualEntry">
         <summary>Enter details manually</summary>
         <div class="manual-fields" id="hiddenFields">
@@ -83,19 +83,19 @@
     </section>
 
     <section class="panel panel--template" id="panelTemplate">
-      <h2><span class="h-num">02</span><span class="h-label">Template</span><span class="h-glyph" aria-hidden="true">[&#9632;&#9632;&#9633;]</span></h2>
+      <h2><span class="h-num">02</span><span class="h-label">Template</span><span class="h-glyph" aria-hidden="true">Format / 06</span></h2>
       <div class="templates" id="templatePicker">
-        <button class="tpl active" data-tpl="cinematic"><span class="tpl-thumb tpl-cinematic"></span><span class="tpl-text"><span class="tpl-name">Design 1</span><span class="tpl-code">CINEMATIC</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
-        <button class="tpl" data-tpl="editorial"><span class="tpl-thumb tpl-editorial"></span><span class="tpl-text"><span class="tpl-name">Design 2</span><span class="tpl-code">EDITORIAL</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
-        <button class="tpl" data-tpl="noir"><span class="tpl-thumb tpl-noir"></span><span class="tpl-text"><span class="tpl-name">Design 3</span><span class="tpl-code">NOIR</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
-        <button class="tpl" data-tpl="poster"><span class="tpl-thumb tpl-poster"></span><span class="tpl-text"><span class="tpl-name">Design 4</span><span class="tpl-code">POSTER RAIL</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
-        <button class="tpl" data-tpl="editorial2"><span class="tpl-thumb tpl-editorial2"></span><span class="tpl-text"><span class="tpl-name">Design 5</span><span class="tpl-code">BLUE CREDITS</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
-        <button class="tpl" data-tpl="classic"><span class="tpl-thumb tpl-classic"></span><span class="tpl-text"><span class="tpl-name">Design 6</span><span class="tpl-code">CLASSIC</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
+        <button class="tpl active" data-tpl="cinematic"><span class="tpl-thumb tpl-cinematic" aria-hidden="true"></span><span class="tpl-text"><span class="tpl-name">Design 1</span><span class="tpl-code">Cinematic</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
+        <button class="tpl" data-tpl="editorial"><span class="tpl-thumb tpl-editorial" aria-hidden="true"></span><span class="tpl-text"><span class="tpl-name">Design 2</span><span class="tpl-code">Editorial</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
+        <button class="tpl" data-tpl="noir"><span class="tpl-thumb tpl-noir" aria-hidden="true"></span><span class="tpl-text"><span class="tpl-name">Design 3</span><span class="tpl-code">Noir</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
+        <button class="tpl" data-tpl="poster"><span class="tpl-thumb tpl-poster" aria-hidden="true"></span><span class="tpl-text"><span class="tpl-name">Design 4</span><span class="tpl-code">Poster rail</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
+        <button class="tpl" data-tpl="editorial2"><span class="tpl-thumb tpl-editorial2" aria-hidden="true"></span><span class="tpl-text"><span class="tpl-name">Design 5</span><span class="tpl-code">Blue credits</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
+        <button class="tpl" data-tpl="classic"><span class="tpl-thumb tpl-classic" aria-hidden="true"></span><span class="tpl-text"><span class="tpl-name">Design 6</span><span class="tpl-code">Classic</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
       </div>
     </section>
 
     <section class="panel panel--style" id="panelStyle">
-      <h2><span class="h-num">03</span><span class="h-label">Style</span><span class="h-glyph" aria-hidden="true">[&#9632;&#9632;&#9632;]</span></h2>
+      <h2><span class="h-num">03</span><span class="h-label">Style</span><span class="h-glyph" aria-hidden="true">Treatment</span></h2>
       <div class="backdrop-bar" id="backdropBar" hidden>
         <div class="backdrop-row">
           <span class="backdrop-label" id="backdropLabel">Backdrop</span>
@@ -205,38 +205,27 @@
     </section>
 
     <section class="panel panel--export" id="panelExport">
-      <h2><span class="h-num">04</span><span class="h-label">Export</span><span class="h-glyph" aria-hidden="true">[&#9632;&#9632;&#9632;]</span></h2>
+      <h2><span class="h-num">04</span><span class="h-label">Export</span><span class="h-glyph" aria-hidden="true">Output / PNG</span></h2>
+      <p class="export-spec"><span>Format</span><b>PNG</b><span>Frame</span><b>9:16</b><span>Size</span><b>1080 &times; 1920</b></p>
       <button class="btn primary" id="downloadBtn">Download PNG &middot; 1080&times;1920</button>
     </section>
 
     <div class="deck-foot" aria-hidden="true">
-      <span>&#9618;&#9617;&#9619; NO SIGNAL LOST &#9618;&#9617;&#9619;</span>
-      <span>TERMINAL 2000</span>
+      <span>MU-TH-UR 6000 / INTERFACE 09</span>
+      <span>NO SIGNAL LOST</span>
     </div>
   </aside>
 
   <section class="stage">
-    <div class="stage-head" aria-hidden="true">
-      <span class="stage-tag"><i class="stage-led"></i>LIVE PREVIEW</span>
-      <span class="stage-mid">&#9568;&#9552; STORY FRAME &#9552;&#9571;</span>
-      <span class="stage-dim">9:16 // 1080 &times; 1920 PX</span>
-    </div>
-    <pre class="stage-ascii stage-ascii-left" aria-hidden="true">        \   |   /
-         \  |  /
-   .------\ | /------.
-   --------(*)--------
-   '------/ | \------'
-         /  |  \
-        /   |   \</pre>
-    <pre class="stage-ascii stage-ascii-right" aria-hidden="true"> __   __  ___  _  __
- \ \ / / |__ \ | |/ /
-  \ V /     ) || ' /
-   | |     / / | . \
-   |_|    /_/  |_|\_\</pre>
     <div class="story-wrap">
       <div class="story-stack" id="storyStack"></div>
     </div>
   </section>
+
+  <div class="stage-rails" aria-hidden="true">
+    <span>Nostromo // MU-TH-UR 6000 // Visual display 09 // Story transmission //</span>
+    <span>Frame 9:16 // 1080 &times; 1920 // Output ready // No signal lost //</span>
+  </div>
 </main>
 
 <!-- mobile carousel page indicator: fixed to the viewport so it never scrolls with the cards -->
