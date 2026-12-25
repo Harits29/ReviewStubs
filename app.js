@@ -502,9 +502,16 @@ function fitPosterTitle(card) {
   const bearing = first ? -ctx.measureText(first).actualBoundingBoxLeft : 0;
   t.style.top = (POSTER_TOP - bearing) + "px";
 }
+// Normally text is measured on the hidden #storyMeasure card. If the browser lays
+// the on-screen cards out larger than that hidden card (mobile text autosizing,
+// late font metrics), the retry pass sets this to a live card in #storyStack so
+// pagination measures the exact same DOM context the reviewer sees.
+let liveMeasure = null;
 function fitsChunk(d, pageIndex, chunkHtml) {
-  const mc = $("storyMeasure"), mi = $("measureInner");
-  mc.className = "story story-measure tpl-" + state.tpl + (pageIndex > 0 ? " is-continued" : "");
+  const live = liveMeasure;
+  const mc = live ? live.card : $("storyMeasure");
+  const mi = live ? live.inner : $("measureInner");
+  mc.className = "story " + (live ? "" : "story-measure ") + "tpl-" + state.tpl + (pageIndex > 0 ? " is-continued" : "");
   mi.innerHTML = cardInnerHtml(d, pageIndex, chunkHtml, true);
   styleCardVars(mi);
   fitCardTitle(mc);
@@ -512,6 +519,16 @@ function fitsChunk(d, pageIndex, chunkHtml) {
   const rev = mi.querySelector(".sc-review");
   // scrollHeight = full content height, clientHeight = height the fixed 40% zone gives it
   return !!rev && rev.scrollHeight <= rev.clientHeight + 1;
+}
+// True when any rendered card clips its review text (scrollHeight exceeds the space
+// the card gives the review). Used as a safety net after pagination and on late fonts.
+function reviewOverflows(stack) {
+  const cards = stack ? stack.children : [];
+  for (let i = 0; i < cards.length; i++) {
+    const rev = cards[i].querySelector(".sc-review");
+    if (rev && rev.clientHeight > 0 && rev.scrollHeight > rev.clientHeight + 2) return true;
+  }
+  return false;
 }
 // Break strength after each word: 2 = end of a paragraph, 1 = end of a sentence.
 // Pagination prefers the strongest break that still fits on the card so a
@@ -581,15 +598,39 @@ function render() {
   const seq = ++renderSeq;
   const d = getData();
   const stack = $("storyStack");
-  const chunks = paginate(d);
-  const total = chunks.length;
   const noReview = !d.review;
-  stack.innerHTML = chunks.map((chunk, i) =>
-    '<div class="story tpl-' + state.tpl + (i > 0 ? ' is-continued' : '') + (noReview ? ' no-review' : '') + '" id="storyCard' + i + '" data-page="' + (i + 1) + '">'
-    + '<div class="story-inner">' + cardInnerHtml(d, i, chunk, i === total - 1) + '</div></div>'
-  ).join("");
-  stack.querySelectorAll(".story-inner").forEach(styleCardVars);
-  stack.querySelectorAll(".story").forEach(card => { fitCardTitle(card); fitPosterTitle(card); });
+  const buildCards = (chunks) => {
+    const total = chunks.length;
+    stack.innerHTML = chunks.map((chunk, i) =>
+      '<div class="story tpl-' + state.tpl + (i > 0 ? ' is-continued' : '') + (noReview ? ' no-review' : '') + '" id="storyCard' + i + '" data-page="' + (i + 1) + '">'
+      + '<div class="story-inner">' + cardInnerHtml(d, i, chunk, i === total - 1) + '</div></div>'
+    ).join("");
+    stack.querySelectorAll(".story-inner").forEach(styleCardVars);
+    stack.querySelectorAll(".story").forEach(card => { fitCardTitle(card); fitPosterTitle(card); });
+    return total;
+  };
+  let chunks = paginate(d);
+  let total = buildCards(chunks);
+  // Safety net: if a phone browser renders the on-screen cards taller than the hidden
+  // measure card (e.g. text autosizing), re-paginate against a live card so nothing
+  // is clipped. The stack is hidden for the retry pass so the probe is invisible.
+  if (reviewOverflows(stack)) {
+    const first = stack.children[0];
+    const inner = first && first.querySelector(".story-inner");
+    if (inner) {
+      const prevVis = stack.style.visibility;
+      stack.style.visibility = "hidden";
+      liveMeasure = { card: first, inner };
+      try {
+        chunks = paginate(d);
+        liveMeasure = null;
+        total = buildCards(chunks);
+      } finally {
+        liveMeasure = null;
+        stack.style.visibility = prevVis;
+      }
+    }
+  }
   updateExportUI(total);
   applyPreviewScale();
   updateBackdropUI();
@@ -2000,10 +2041,16 @@ initTheme();
 render();
 // mobile/portrait: start with the Review sheet open so the Letterboxd link field is visible
 if (mobileToolMq.matches) setActiveTool("input");
-// webfonts change text metrics: re-paginate once they are ready / finish loading
+// webfonts change text metrics: re-paginate once they are ready / finish loading.
+// A short delayed fallback catches mobile browsers that apply the loaded font
+// without firing loadingdone, so a card can never stay clipped after a font swap.
+function repaginateOnFonts() {
+  render();
+  setTimeout(() => { if (reviewOverflows($("storyStack"))) render(); }, 1200);
+}
 if (document.fonts && document.fonts.ready) {
-  document.fonts.ready.then(() => render());
-  if (document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => render());
+  document.fonts.ready.then(repaginateOnFonts);
+  if (document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", repaginateOnFonts);
 }
 // terminal clock in the top bar
 (() => {

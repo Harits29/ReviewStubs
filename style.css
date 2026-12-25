@@ -103,6 +103,10 @@ body {
     height:100vh; height:100dvh;
     overflow:hidden;
     -webkit-font-smoothing:antialiased;
+    /* the card is a fixed-px graphic: stop mobile browsers from inflating its
+       text, which would make the on-screen cards overflow what pagination measured */
+    -webkit-text-size-adjust:100%;
+    text-size-adjust:100%;
 }
 ::selection { background:var(--paper); color:var(--ink); }
 button { font:inherit; color:inherit; }
