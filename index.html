@@ -6,7 +6,7 @@
 <title>ReviewStubs — Letterboxd review to Instagram story</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Montserrat:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@400;500;700&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Unbounded:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Montserrat:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@400;500;700&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Unbounded:wght@400;600;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -100,11 +100,28 @@
         <div class="backdrop-row">
           <span class="backdrop-label" id="backdropLabel">Backdrop</span>
           <div class="backdrop-actions">
+            <button type="button" class="bd-btn bd-btn-text" id="bgPosBtn" title="Adjust backdrop position (crop)" aria-label="Adjust backdrop position" aria-expanded="false" aria-controls="bgPosPanel">Position</button>
             <button type="button" class="bd-btn" id="backdropPrev" title="Previous backdrop (&#8592;)" aria-label="Previous backdrop">&lsaquo;</button>
             <button type="button" class="bd-btn" id="backdropNext" title="Next backdrop (&#8594;)" aria-label="Next backdrop">&rsaquo;</button>
           </div>
         </div>
         <div class="backdrop-hint">Scroll on the card or press &larr; &rarr; to switch</div>
+        <div class="bg-pos-panel" id="bgPosPanel" hidden>
+          <div class="bg-pos-head">
+            <span>Backdrop position</span>
+            <button type="button" class="bg-pos-reset" id="bgPosReset" title="Reset to template default">Reset</button>
+          </div>
+          <label class="bg-pos-slider"><span>Horizontal <b id="bgPosXVal">50%</b></span>
+            <input type="range" id="bgPosX" min="0" max="100" step="1" value="50" aria-label="Backdrop horizontal position">
+          </label>
+          <label class="bg-pos-slider"><span>Vertical <b id="bgPosYVal">50%</b></span>
+            <input type="range" id="bgPosY" min="0" max="100" step="1" value="50" aria-label="Backdrop vertical position">
+          </label>
+          <label class="bg-pos-slider"><span>Zoom <b id="bgZoomVal">1&times;</b></span>
+            <input type="range" id="bgZoom" min="100" max="300" step="1" value="100" aria-label="Backdrop zoom">
+          </label>
+          <div class="backdrop-hint">Drag to choose which part of the backdrop is shown, and zoom in to crop tighter.</div>
+        </div>
       </div>
       <div class="backdrop-bar poster-bar" id="posterBar">
         <div class="backdrop-row">
@@ -117,10 +134,25 @@
         <div class="backdrop-hint">Click the poster on the card or use &lsaquo; &rsaquo; to switch</div>
       </div>
       <div class="style-grid">
-        <label class="field"><span>Font</span>
+        <label class="field field--full"><span>Title &amp; header font</span>
           <select id="fontSel">
             <option value="'Space Grotesk', sans-serif">Space Grotesk</option>
             <option value="'EB Garamond', serif" selected>EB Garamond</option>
+            <option value="'Inter', sans-serif">Inter</option>
+            <option value="'DM Sans', sans-serif">DM Sans</option>
+            <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
+            <option value="'Montserrat', sans-serif">Montserrat</option>
+            <option value="'Oswald', sans-serif">Oswald</option>
+            <option value="'Lora', serif">Lora</option>
+            <option value="'Bebas Neue', sans-serif">Bebas Neue</option>
+            <option value="'Raleway', sans-serif">Raleway</option>
+          </select>
+        </label>
+        <label class="field field--full"><span>Content font</span>
+          <select id="contentFontSel">
+            <option value="'DM Sans', sans-serif" selected>DM Sans</option>
+            <option value="'Space Grotesk', sans-serif">Space Grotesk</option>
+            <option value="'EB Garamond', serif">EB Garamond</option>
             <option value="'Inter', sans-serif">Inter</option>
             <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
             <option value="'Montserrat', sans-serif">Montserrat</option>
@@ -206,6 +238,12 @@
     </div>
   </section>
 </main>
+
+<!-- mobile carousel page indicator: fixed to the viewport so it never scrolls with the cards -->
+<div class="carousel-hud" id="carouselHud" hidden>
+  <span id="carouselCount">1 / 1</span>
+  <div class="carousel-dots" id="carouselDots" role="group" aria-label="Story cards"></div>
+</div>
 
 <!-- custom color picker popover -->
 <div class="color-popover" id="colorPopover" hidden role="dialog" aria-modal="false" aria-label="Color picker">

@@ -1,18 +1,25 @@
 ﻿
 const $ = (id) => document.getElementById(id);
+// content (review copy, meta, cast, footer) uses its own face, defaulting to DM Sans;
+// titles and headings use the per-template title font in state.font
+const CONTENT_FONT_DEFAULT = "'DM Sans', sans-serif";
 const state = {
   tpl: "cinematic",
   font: "'EB Garamond', serif",
+  contentFont: CONTENT_FONT_DEFAULT,
   accent: "#b794f6", bg: "#1c1233", text: "#f3ecff", // Violet Dusk (Design 1 default)
   backdrops: [], backdropIndex: 0,
   posters: [], posterIndex: 0,
   duotone: 100, // background filter strength, 0-100
   blur: 0,      // background blur radius in CSS px, 0-100
+  bgX: 50,      // backdrop crop position, percentage 0-100
+  bgY: 30,      // (cinematic's default is center 30%)
+  bgZoom: 1,    // backdrop zoom factor, 1 = cover (100%)
   defaults: {
     cinematic: { font:"'EB Garamond', serif",   accent:"#b794f6", bg:"#1c1233", text:"#f3ecff", duotone:100, blur:0 },  // Violet Dusk
     editorial: { font:"'EB Garamond', serif",    accent:"#ffffff", bg:"#0b0b0b", text:"#e8e8e8", duotone:100, blur:0 },  // Mono Ink
-    noir:      { font:"'Inter', sans-serif",          accent:"#f0c24b", bg:"#12100e", text:"#f2ede4", duotone:100, blur:36 }, // Noir Gold
-    poster:    { font:"'EB Garamond', serif",    accent:"#e65a3a", bg:"#2a0f0e", text:"#fdece2", duotone:100, blur:36 }, // Crimson Night
+    noir:      { font:"'Inter', sans-serif",          accent:"#f0c24b", bg:"#12100e", text:"#f2ede4", duotone:100, blur:10 }, // Noir Gold
+    poster:    { font:"'EB Garamond', serif",    accent:"#e65a3a", bg:"#2a0f0e", text:"#fdece2", duotone:100, blur:10 }, // Crimson Night
     editorial2:{ font:"'EB Garamond', serif",   accent:"#f4f1ea", bg:"#0a1a2e", text:"#f4f1ea", duotone:100, blur:0 },  // Midnight Blue
     classic:   { font:"'EB Garamond', serif",   accent:"#5fd3c4", bg:"#0f2a28", text:"#f1f7f3", duotone:100, blur:0 }   // Teal Mint
   }
@@ -40,7 +47,7 @@ function stars(rating) {
 function getData() {
   return {
     title: $("movieTitle").value.trim() || "Untitled film",
-    review: $("reviewText").value.trim() || "Your review will appear here...",
+    review: $("reviewText").value.trim(),
     rating: parseFloat($("rating").value) || 0,
     poster: $("posterUrl").value.trim(),
     username: $("username").value.trim(),
@@ -311,6 +318,10 @@ function cardInnerHtml(d, pageIndex, chunkHtml, isLast) {
     }
     zone = (first ? '<h3>Review</h3>' : '') + chunkHtml;
   }
+  // rating-only entries have no review text: drop the heading and body, leaving
+  // the review slot empty so the footer still pins to the bottom of the card
+  const hasReview = !!chunkHtml.trim();
+  if (!hasReview) zone = "";
   // continuation cards: same backdrop/duotone/frame, but the review fills the whole card
   // from top to bottom (no 40% zone, no title/meta/footer, only review text)
   if (!first) {
@@ -329,6 +340,7 @@ const BLUR_SCALE_PER_PX = 0.012; // scale the bg up so blur never exposes soft/e
 function blurScale(px) { return 1 + Math.max(0, px || 0) * BLUR_SCALE_PER_PX; }
 function styleCardVars(el) {
   el.style.setProperty("--card-font", state.font);
+  el.style.setProperty("--card-body-font", state.contentFont || CONTENT_FONT_DEFAULT);
   el.style.setProperty("--card-accent", state.accent);
   el.style.setProperty("--card-bg", state.bg);
   el.style.setProperty("--card-text", state.text);
@@ -338,6 +350,9 @@ function styleCardVars(el) {
   const blur = Math.max(0, state.blur || 0);
   el.style.setProperty("--card-blur", blur + "px");
   el.style.setProperty("--card-blur-scale", blurScale(blur).toFixed(3));
+  el.style.setProperty("--card-bg-x", state.bgX + "%");
+  el.style.setProperty("--card-bg-y", state.bgY + "%");
+  el.style.setProperty("--card-bg-zoom", state.bgZoom || 1);
 }
 // Blur doesn't affect layout/pagination, so the slider can update live without a full render.
 function applyBlurVars() {
@@ -347,6 +362,28 @@ function applyBlurVars() {
     el.style.setProperty("--card-blur", px);
     el.style.setProperty("--card-blur-scale", scale);
   });
+}
+// Same for the backdrop crop position: it never changes text layout, so update live.
+function applyBgPosVars() {
+  const x = state.bgX + "%", y = state.bgY + "%", z = state.bgZoom || 1;
+  document.querySelectorAll("#storyStack .story-inner, #measureInner").forEach(el => {
+    el.style.setProperty("--card-bg-x", x);
+    el.style.setProperty("--card-bg-y", y);
+    el.style.setProperty("--card-bg-zoom", z);
+  });
+}
+const BG_POS_DEFAULTS = { cinematic: { x: 50, y: 30 } };
+function defaultBgPos(tpl) { return BG_POS_DEFAULTS[tpl] || { x: 50, y: 50 }; }
+function bgZoomLabel(z) {
+  return String(Math.round(z * 100) / 100) + "\u00d7";
+}
+function syncBgPosUI() {
+  if ($("bgPosX")) $("bgPosX").value = state.bgX;
+  if ($("bgPosY")) $("bgPosY").value = state.bgY;
+  if ($("bgZoom")) $("bgZoom").value = Math.round((state.bgZoom || 1) * 100);
+  if ($("bgPosXVal")) $("bgPosXVal").textContent = state.bgX + "%";
+  if ($("bgPosYVal")) $("bgPosYVal").textContent = state.bgY + "%";
+  if ($("bgZoomVal")) $("bgZoomVal").textContent = bgZoomLabel(state.bgZoom || 1);
 }
 // Title fitting: every template clamps its title to a set number of lines. When a
 // title would need more lines than that, shrink its font just enough to fit (down
@@ -419,9 +456,31 @@ function fitsChunk(d, pageIndex, chunkHtml) {
   // scrollHeight = full content height, clientHeight = height the fixed 40% zone gives it
   return !!rev && rev.scrollHeight <= rev.clientHeight + 1;
 }
+// Break strength after each word: 2 = end of a paragraph, 1 = end of a sentence.
+// Pagination prefers the strongest break that still fits on the card so a
+// paragraph is never split across cards unless it cannot fit on a card alone.
+function reviewBreakLevels(paras, keepParagraphs) {
+  const levels = [];
+  for (const words of paras) {
+    for (let i = 0; i < words.length; i++) {
+      let lvl = 0;
+      if (keepParagraphs && i === words.length - 1) lvl = 2;
+      else if (/[.!?…]["'”’)\]]*$/.test(words[i])) lvl = 1;
+      levels.push(lvl);
+    }
+  }
+  return levels;
+}
 function paginate(d) {
   const paras = splitReviewWords(d.review, state.tpl);
   if (!paras.length) return [""];
+  const keepParagraphs = PARAGRAPH_TEMPLATES.has(state.tpl);
+  const levels = reviewBreakLevels(paras, keepParagraphs);
+  const startIndex = (pos) => {
+    let n = pos.w;
+    for (let i = 0; i < pos.p; i++) n += paras[i].length;
+    return n;
+  };
   const pages = [];
   let pos = { p: 0, w: 0 };
   let index = 0;
@@ -434,7 +493,19 @@ function paginate(d) {
       if (fitsChunk(d, index, chunk.html)) { best = mid; lo = mid + 1; }
       else hi = mid - 1;
     }
-    const chunk = takeWords(paras, pos, best);
+    // shrink the chunk back to the last paragraph break that fits (then sentence
+    // break, then word break as a last resort)
+    const base = startIndex(pos);
+    let cut = 0;
+    for (let k = best; k >= 1; k--) {
+      if (levels[base + k - 1] === 2) { cut = k; break; }
+    }
+    if (!cut) {
+      for (let k = best; k >= 1; k--) {
+        if (levels[base + k - 1] === 1) { cut = k; break; }
+      }
+    }
+    const chunk = takeWords(paras, pos, cut || best);
     pages.push(chunk.html);
     pos = chunk.end;
     index++;
@@ -448,8 +519,9 @@ function render() {
   const stack = $("storyStack");
   const chunks = paginate(d);
   const total = chunks.length;
+  const noReview = !d.review;
   stack.innerHTML = chunks.map((chunk, i) =>
-    '<div class="story tpl-' + state.tpl + (i > 0 ? ' is-continued' : '') + '" id="storyCard' + i + '" data-page="' + (i + 1) + '">'
+    '<div class="story tpl-' + state.tpl + (i > 0 ? ' is-continued' : '') + (noReview ? ' no-review' : '') + '" id="storyCard' + i + '" data-page="' + (i + 1) + '">'
     + '<div class="story-inner">' + cardInnerHtml(d, i, chunk, i === total - 1) + '</div></div>'
   ).join("");
   stack.querySelectorAll(".story-inner").forEach(styleCardVars);
@@ -464,7 +536,107 @@ function render() {
   applyDuotone(pickBackdrop(d), seq);
 }
 // preview only: the real cards stay 1080x1920; the stack is visually shrunk to fit the stage
-let previewScale = 1, previewMobile = false;
+let previewScale = 1;
+let carouselPitch = 0, carouselSnapTimer = 0, carouselTouchActive = false;
+const CAROUSEL_CARD_FRACTION = 0.72; // active card width as a share of the stage, leaves room for neighbours
+
+// 3D coverflow pose for one card, offset measured in cards from the active one
+function applyCarouselTransform(card, offset) {
+  const c = Math.max(-2.4, Math.min(2.4, offset));
+  const a = Math.abs(c);
+  const sc = 1 - Math.min(a, 2) * 0.075;
+  const tz = -Math.min(a, 2.5) * 170;
+  const tx = -c * 70;
+  const ry = c * 30;
+  card.style.transform = "perspective(2200px) translateX(" + tx.toFixed(2) + "px) translateZ("
+    + tz.toFixed(2) + "px) rotateY(" + ry.toFixed(2) + "deg) scale(" + sc.toFixed(4) + ")";
+  card.style.opacity = String(Math.max(0, Math.min(1, 1 - a * 0.33)));
+  card.style.zIndex = String(100 - Math.round(a * 20));
+  card.style.pointerEvents = a > 1.5 ? "none" : "";
+}
+function clearCarouselStyles() {
+  const stack = $("storyStack");
+  if (!stack) return;
+  stack.classList.remove("is-carousel");
+  const stage = stack.parentElement && stack.parentElement.parentElement;
+  if (stage) stage.classList.remove("is-carousel");
+  stack.style.paddingLeft = "";
+  stack.style.paddingRight = "";
+  for (const card of stack.children) {
+    card.style.transform = "";
+    card.style.opacity = "";
+    card.style.zIndex = "";
+    card.style.pointerEvents = "";
+  }
+  const hud = $("carouselHud");
+  if (hud) { hud.hidden = true; hud.style.left = ""; hud.style.bottom = ""; }
+  carouselPitch = 0;
+}
+// the HUD is fixed to the viewport; anchor it over the bottom of the stage so it
+// stays put even while the stage scrolls sideways through the cards
+function positionCarouselHud() {
+  const hud = $("carouselHud"), stage = document.querySelector(".stage");
+  if (!hud || !stage) return;
+  const r = stage.getBoundingClientRect();
+  const left = (r.left + r.width / 2).toFixed(1) + "px";
+  const bottom = Math.max(8, window.innerHeight - r.bottom + 10).toFixed(1) + "px";
+  if (hud.style.left !== left) hud.style.left = left;
+  if (hud.style.bottom !== bottom) hud.style.bottom = bottom;
+}
+function updateCarouselHud(total, active) {
+  const hud = $("carouselHud"), dots = $("carouselDots"), count = $("carouselCount");
+  if (!hud || !dots || !count) return;
+  if (dots.children.length !== total) {
+    dots.innerHTML = "";
+    for (let i = 0; i < total; i++) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "carousel-dot";
+      b.dataset.index = i;
+      b.setAttribute("aria-label", "Show card " + (i + 1));
+      b.addEventListener("click", () => scrollToCarouselPage(i));
+      dots.appendChild(b);
+    }
+  }
+  [...dots.children].forEach((d, i) => {
+    const on = i === active;
+    d.classList.toggle("active", on);
+    if (on) d.setAttribute("aria-current", "true"); else d.removeAttribute("aria-current");
+  });
+  count.textContent = (active + 1) + " / " + total;
+  hud.hidden = false;
+  positionCarouselHud();
+}
+function updateCarouselFromScroll() {
+  const stack = $("storyStack"), stage = stack && stack.parentElement && stack.parentElement.parentElement;
+  if (!stack || !stage || !stack.classList.contains("is-carousel") || !carouselPitch) return;
+  const cards = stack.children;
+  const t = Math.max(0, Math.min(cards.length - 1, stage.scrollLeft / carouselPitch));
+  for (let i = 0; i < cards.length; i++) applyCarouselTransform(cards[i], i - t);
+  updateCarouselHud(cards.length, Math.round(t));
+}
+function scrollToCarouselPage(i) {
+  const stack = $("storyStack"), stage = stack && stack.parentElement && stack.parentElement.parentElement;
+  if (!stack || !stage || !carouselPitch) return;
+  const cards = stack.children.length;
+  if (!cards) return;
+  const target = Math.max(0, Math.min(cards - 1, i)) * carouselPitch;
+  stage.scrollTo({ left: target, top: stage.scrollTop, behavior: "smooth" });
+}
+function scheduleCarouselSnap() {
+  clearTimeout(carouselSnapTimer);
+  carouselSnapTimer = setTimeout(() => {
+    const stack = $("storyStack"), stage = stack && stack.parentElement && stack.parentElement.parentElement;
+    if (!stack || !stage || !stack.classList.contains("is-carousel") || !carouselPitch || carouselTouchActive) return;
+    const cards = stack.children.length;
+    if (!cards) return;
+    const cur = stage.scrollLeft / carouselPitch;
+    const dest = Math.max(0, Math.min(cards - 1, Math.round(cur))) * carouselPitch;
+    if (Math.abs(dest - stage.scrollLeft) > 1.5) {
+      stage.scrollTo({ left: dest, top: stage.scrollTop, behavior: "smooth" });
+    }
+  }, 150);
+}
 function applyPreviewScale() {
   const stack = $("storyStack"), wrap = stack && stack.parentElement;
   const stage = wrap && wrap.parentElement;
@@ -475,19 +647,22 @@ function applyPreviewScale() {
   const padY = px(cs.paddingTop) + px(cs.paddingBottom);
   // bounded = stage is a viewport-height scroll pane on both desktop and mobile
   const bounded = cs.overflowY === "auto" || cs.overflowY === "scroll";
-  // mobile/portrait lays cards out in a horizontal swipe row instead of a vertical column
+  // mobile = compact layout with the bottom toolbar; only used for single-card sizing
   const mobile = window.matchMedia("(max-width: 920px)").matches;
   const cards = stack.children.length;
   const gap = parseFloat(getComputedStyle(stack).columnGap) || 0;
-  // remember which card is being viewed so a rescale (sheet open, rotation) keeps it in view
+  // multi-card previews are a 3D coverflow carousel on every viewport (mobile and desktop)
+  const carousel = cards > 1;
+  // remember which card is being viewed so a rescale (sheet open, window resize) keeps it in view
   let page = 0;
-  if (previewMobile && previewScale > 0 && cards > 1) {
-    page = Math.round(stage.scrollLeft / ((1080 + gap) * previewScale));
+  if (cards > 1 && carouselPitch > 0) {
+    page = Math.round(stage.scrollLeft / carouselPitch);
   }
-  // fit to the stage's inner width (leave a little room for the card shadow)
-  let scale = Math.max(160, stage.clientWidth - padX - 20) / 1080;
+  const innerW = Math.max(160, stage.clientWidth - padX);
+  // fit to the stage's inner width (carousel: leave room for the side cards & shadow)
+  let scale = (carousel ? innerW * CAROUSEL_CARD_FRACTION : innerW - 20) / 1080;
   if (bounded) {
-    // shrink so the first card fits fully in view, no cut-off at the bottom
+    // shrink so the card fits fully in view, no cut-off at the bottom
     const head = stage.querySelector(".stage-head");
     const headH = head ? head.offsetHeight + px(getComputedStyle(head).marginBottom) : 0;
     const availH = Math.max(240, stage.clientHeight - padY - headH - 28);
@@ -498,22 +673,74 @@ function applyPreviewScale() {
   // extra room for the card's drop shadow
   const extra = bounded ? 24 : 12;
   wrap.style.height = Math.ceil(stack.offsetHeight * scale + extra) + "px";
+
+  if (carousel) {
+    stack.classList.add("is-carousel");
+    stage.classList.add("is-carousel");
+    // symmetric side padding so every card can sit centred in the stage when active
+    const sidePad = Math.max(0, (stage.clientWidth - padX - 1080 * scale) / 2);
+    const padUnscaled = sidePad / scale;
+    stack.style.paddingLeft = padUnscaled + "px";
+    stack.style.paddingRight = padUnscaled + "px";
+    // the stack is a row now (one card tall), so re-measure the wrap height after switching layout
+    wrap.style.height = Math.ceil(stack.offsetHeight * scale + extra) + "px";
+    wrap.style.width = Math.ceil(stack.offsetWidth * scale) + "px";
+    carouselPitch = (1080 + gap) * scale;
+    page = Math.max(0, Math.min(cards - 1, page));
+    stage.scrollLeft = Math.round(page * carouselPitch);
+    updateCarouselFromScroll();
+    previewScale = scale;
+    updateBackdropHint(true);
+    return;
+  }
+
+  clearCarouselStyles();
   if (mobile) {
-    // a transformed stack keeps its unscaled layout box, so size the wrap to the
-    // scaled row and let the stage scroll sideways through the cards
-    // (+ trailing space so the last card can snap to the left edge like the others)
-    const tail = cards > 1 ? Math.max(0, stage.clientWidth - padX - 1080 * scale) : 0;
-    wrap.style.width = Math.ceil(stack.offsetWidth * scale + (cards > 1 ? extra : 0) + tail) + "px";
+    // single card: just fit it to the stage width
+    wrap.style.width = Math.ceil(stack.offsetWidth * scale) + "px";
+    stage.scrollLeft = 0;
   } else {
     wrap.style.width = "";
-  }
-  if (mobile && cards > 1) {
-    const pitch = (1080 + gap) * scale;
-    stage.scrollLeft = Math.round(Math.min(page, cards - 1) * pitch);
+    stage.scrollLeft = 0;
   }
   previewScale = scale;
-  previewMobile = mobile;
+  updateBackdropHint(false);
 }
+// the backdrop bar hint mentions scroll-to-switch; in carousel mode the wheel/drag
+// moves through the cards instead, so point at the arrows and keys there
+function updateBackdropHint(carousel) {
+  const bar = $("backdropBar");
+  const hint = bar && bar.querySelector(".backdrop-hint");
+  if (!hint) return;
+  hint.textContent = carousel
+    ? "Use the arrows or press \u2190 \u2192 to switch backdrop"
+    : "Scroll on the card or press \u2190 \u2192 to switch";
+}
+// carousel scroll -> re-pose cards every frame, then snap to the nearest card when idle
+(() => {
+  const stage = document.querySelector(".stage");
+  if (!stage) return;
+  stage.addEventListener("scroll", () => {
+    const stack = $("storyStack");
+    if (!stack || !stack.classList.contains("is-carousel")) return;
+    updateCarouselFromScroll();
+    if (!carouselTouchActive) scheduleCarouselSnap();
+  }, { passive: true });
+  stage.addEventListener("touchstart", () => {
+    const stack = $("storyStack");
+    if (stack && stack.classList.contains("is-carousel")) {
+      carouselTouchActive = true;
+      clearTimeout(carouselSnapTimer);
+    }
+  }, { passive: true });
+  const endTouch = () => {
+    if (!carouselTouchActive) return;
+    carouselTouchActive = false;
+    scheduleCarouselSnap();
+  };
+  stage.addEventListener("touchend", endTouch, { passive: true });
+  stage.addEventListener("touchcancel", endTouch, { passive: true });
+})();
 let previewRaf = 0;
 function queuePreviewScale() {
   if (previewRaf) return;
@@ -537,12 +764,15 @@ function updateBackdropUI() {
   const bar = $("backdropBar");
   if (!bar) return;
   const list = state.backdrops;
-  bar.hidden = list.length === 0;
-  if (!list.length) return;
+  const has = !!$("backdropUrl").value.trim();
+  bar.hidden = list.length === 0 && !has;
+  if (bar.hidden) return;
   const cur = list.indexOf($("backdropUrl").value.trim());
   $("backdropLabel").innerHTML = cur >= 0
     ? "Backdrop <b>" + (cur + 1) + "</b> / " + list.length
-    : "Backdrop <b>custom</b>";
+    : (has ? "Backdrop <b>custom</b>" : "Backdrop <b>none</b>");
+  const multi = list.length > 1;
+  ["backdropPrev", "backdropNext"].forEach(id => { const b = $(id); if (b) b.disabled = !multi; });
 }
 function stepBackdrop(dir) {
   const list = state.backdrops;
@@ -579,10 +809,36 @@ function stepPoster(dir) {
 $("posterPrev")?.addEventListener("click", () => stepPoster(-1));
 $("posterNext")?.addEventListener("click", () => stepPoster(1));
 $("storyStack").addEventListener("click", (e) => {
+  const stack = $("storyStack");
+  if (stack.classList.contains("is-carousel") && carouselPitch) {
+    const card = e.target.closest && e.target.closest(".story");
+    if (card) {
+      const idx = [...stack.children].indexOf(card);
+      const cur = Math.round(stack.parentElement.parentElement.scrollLeft / carouselPitch);
+      if (idx >= 0 && idx !== cur) {
+        e.stopPropagation();
+        scrollToCarouselPage(idx);
+        return;
+      }
+    }
+  }
   if (e.target.closest && e.target.closest(".sc-poster, .sc-ed-poster")) stepPoster(1);
 });
 let backdropWheelAt = 0;
 $("storyStack").addEventListener("wheel", (e) => {
+  if (e.ctrlKey) return; // leave pinch-zoom alone
+  const stack = $("storyStack");
+  const stage = stack.parentElement && stack.parentElement.parentElement;
+  if (stack.classList.contains("is-carousel") && stage) {
+    // carousel mode: the wheel (vertical or trackpad-horizontal) moves through the cards;
+    // the stage's scroll listener re-poses them and snaps to the nearest one when idle
+    e.preventDefault();
+    let delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (e.deltaMode === 1) delta *= 32; // line-mode wheels
+    stage.scrollLeft += delta;
+    scheduleCarouselSnap();
+    return;
+  }
   if (!state.backdrops.length) return;
   e.preventDefault();
   const now = Date.now();
@@ -934,10 +1190,15 @@ buildDuotonePresets();
 function applyDefaults() {
   const def = state.defaults[state.tpl];
   state.font = def.font;
+  state.contentFont = CONTENT_FONT_DEFAULT;
   state.accent = def.accent; state.bg = def.bg; state.text = def.text;
   state.duotone = def.duotone ?? 100;
   state.blur = def.blur ?? 0;
+  const pos = defaultBgPos(state.tpl);
+  state.bgX = pos.x; state.bgY = pos.y; state.bgZoom = 1;
+  syncBgPosUI();
   $("fontSel").value = def.font;
+  if ($("contentFontSel")) $("contentFontSel").value = CONTENT_FONT_DEFAULT;
   $("accentColor").value = def.accent;
   $("bgColor").value = def.bg;
   $("textColor").value = def.text;
@@ -947,6 +1208,7 @@ function applyDefaults() {
   if ($("blurStrength")) { $("blurStrength").value = state.blur; $("blurVal").textContent = state.blur + "px"; }
 }
 $("fontSel").addEventListener("input", e => { state.font = e.target.value; render(); });
+$("contentFontSel")?.addEventListener("input", e => { state.contentFont = e.target.value; render(); });
 let duoDebounce = 0;
 $("filterStrength")?.addEventListener("input", e => {
   state.duotone = parseInt(e.target.value, 10) || 0;
@@ -958,6 +1220,34 @@ $("blurStrength")?.addEventListener("input", e => {
   state.blur = parseInt(e.target.value, 10) || 0;
   $("blurVal").textContent = state.blur + "px";
   applyBlurVars();
+});
+$("bgPosX")?.addEventListener("input", e => {
+  state.bgX = parseInt(e.target.value, 10) || 0;
+  $("bgPosXVal").textContent = state.bgX + "%";
+  applyBgPosVars();
+});
+$("bgPosY")?.addEventListener("input", e => {
+  state.bgY = parseInt(e.target.value, 10) || 0;
+  $("bgPosYVal").textContent = state.bgY + "%";
+  applyBgPosVars();
+});
+$("bgZoom")?.addEventListener("input", e => {
+  state.bgZoom = Math.max(1, (parseInt(e.target.value, 10) || 100) / 100);
+  $("bgZoomVal").textContent = bgZoomLabel(state.bgZoom);
+  applyBgPosVars();
+});
+$("bgPosReset")?.addEventListener("click", () => {
+  const pos = defaultBgPos(state.tpl);
+  state.bgX = pos.x; state.bgY = pos.y; state.bgZoom = 1;
+  syncBgPosUI();
+  applyBgPosVars();
+});
+$("bgPosBtn")?.addEventListener("click", () => {
+  const panel = $("bgPosPanel"), btn = $("bgPosBtn");
+  if (!panel) return;
+  panel.hidden = !panel.hidden;
+  btn.setAttribute("aria-expanded", panel.hidden ? "false" : "true");
+  if (!panel.hidden) syncBgPosUI();
 });
 $("resetStyle").addEventListener("click", () => { applyDefaults(); render(); });
 ["movieTitle","reviewText","rating","posterUrl","username","backdropUrl","director","origin","year","castList"].forEach(id => {
@@ -1052,16 +1342,22 @@ async function fetchLetterboxd() {
       try {
         const ld = JSON.parse(raw.slice(a, b + 1));
         const list = Array.isArray(ld) ? ld : [ld];
-        const found = list.find(x => x && x.reviewBody);
+        // a review page has reviewBody; a rating-only diary entry may only have
+        // itemReviewed + reviewRating (no text), so accept either shape
+        const found = list.find(x => x && x.reviewBody)
+          || list.find(x => x && x["@type"] === "Review" && x.itemReviewed)
+          || list.find(x => x && x.itemReviewed);
         if (found) { ldReview = found; break; }
       } catch (e) { /* ignore parse errors */ }
     }
     title = rawTitle;
     let ratingVal = 0;
-    const m = rawTitle.match(/review of\s+(.+)$/i);
+    // og:title forms: "A ★★★★ review of Film (Year)",
+    // "A ★★½ diary entry for Film (Year)", etc. (rating-only entries have no review text)
+    const m = rawTitle.match(/(?:review of|diary entry for)\s+(.+)$/i);
     if (m) title = m[1].trim();
     if (ldReview) {
-      review = String(ldReview.reviewBody).trim();
+      if (ldReview.reviewBody) review = String(ldReview.reviewBody).trim();
       // rating number (e.g. 4 or 3.5); 0.5 = half star
       const rr = ldReview.reviewRating;
       const rv = parseFloat(rr && typeof rr === "object" ? rr.ratingValue : rr);
@@ -1094,7 +1390,8 @@ async function fetchLetterboxd() {
     // username comes from the fetched page itself, never from the pasted link
     const user = extractUsername(doc, rawTitle);
     if (title) $("movieTitle").value = title;
-    if (review) $("reviewText").value = review;
+    // rating-only entries have no review text: clear any text left from a previous fetch
+    $("reviewText").value = review || "";
     if (poster) $("posterUrl").value = poster;
     $("rating").value = ratingVal || "";
     if (user) $("username").value = user;
@@ -1132,7 +1429,7 @@ const bgUrlOf = (el) => {
 };
 // html2canvas ignores CSS filters, so bake the backdrop's blur/filter, cover-fit and
 // zoom into a canvas bitmap for the export. Mirrors .sc-bg CSS (cover, position, scale).
-async function bakeBackdrop(dataUrl, filterCss, scale, posY) {
+async function bakeBackdrop(dataUrl, filterCss, scale, posX, posY, originX, originY) {
   const img = await loadPlainImage(dataUrl);
   if (!img || !img.naturalWidth) return "";
   const W = 1080, H = 1920;
@@ -1141,11 +1438,14 @@ async function bakeBackdrop(dataUrl, filterCss, scale, posY) {
   const ctx = c.getContext("2d");
   const cover = Math.max(W / img.naturalWidth, H / img.naturalHeight);
   const dw = img.naturalWidth * cover, dh = img.naturalHeight * cover;
-  const dx = (W - dw) / 2, dy = (H - dh) * posY;
+  const dx = (W - dw) * posX, dy = (H - dh) * posY;
+  const ox = Number.isFinite(originX) ? originX : W / 2;
+  const oy = Number.isFinite(originY) ? originY : H / 2;
   ctx.filter = filterCss && filterCss !== "none" ? filterCss : "none";
-  ctx.translate(W / 2, H / 2);
+  // scale (blur compensation * crop zoom) around the same transform-origin the CSS uses
+  ctx.translate(ox, oy);
   ctx.scale(scale || 1, scale || 1);
-  ctx.translate(-W / 2, -H / 2);
+  ctx.translate(-ox, -oy);
   ctx.drawImage(img, dx, dy, dw, dh);
   return c.toDataURL("image/jpeg", 0.92);
 }
@@ -1257,13 +1557,17 @@ $("downloadBtn").addEventListener("click", async () => {
         const bgCs = bgEl ? getComputedStyle(bgEl) : null;
         const filterCss = bgCs ? bgCs.filter : "none";
         const blurPx = parseFloat((filterCss.match(/blur\(([\d.]+)px\)/) || [])[1]) || 0;
+        const m = bgCs ? (bgCs.transform || "").match(/matrix\(([^,]+)/) : null;
+        const bgScale = m ? parseFloat(m[1]) || 1 : 1;
         const src = inlined.get(bgUrl) || bgUrl;
-        if (blurPx > 0 && src) {
-          const m = (bgCs.transform || "").match(/matrix\(([^,]+)/);
-          const bgScale = m ? parseFloat(m[1]) || 1 : 1;
-          const yRaw = bgCs.backgroundPositionY || "50%";
+        // bake whenever the backdrop has a filter or a zoom/scale transform
+        if ((blurPx > 0 || bgScale !== 1) && src) {
+          const xRaw = (bgCs && bgCs.backgroundPositionX) || "50%";
+          const yRaw = (bgCs && bgCs.backgroundPositionY) || "50%";
+          const posX = xRaw.endsWith("%") ? parseFloat(xRaw) / 100 : 0.5;
           const posY = yRaw.endsWith("%") ? parseFloat(yRaw) / 100 : 0.5;
-          const baked = await bakeBackdrop(src, filterCss, bgScale, posY);
+          const origin = ((bgCs && bgCs.transformOrigin) || "").split(" ").map(parseFloat);
+          const baked = await bakeBackdrop(src, filterCss, bgScale, posX, posY, origin[0], origin[1]);
           if (baked) { inlined.set(bgUrl, baked); bakedBg = true; }
         }
       }

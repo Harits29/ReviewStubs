@@ -251,7 +251,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 }
 .style-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; }
 .style-grid .field { margin-bottom:0; min-width:0; }
-.style-grid .field:first-child { grid-column:1 / -1; }
+.style-grid .field--full { grid-column:1 / -1; }
 
 .controls input[type="text"], .controls input[type="url"], .controls input[type="number"],
 .controls textarea, .controls select {
@@ -422,7 +422,40 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .bd-btn:hover { background:var(--acid); color:var(--void); border-color:#000; }
 .bd-btn:active { transform:translate(2px, 2px); box-shadow:none; }
 .bd-btn:disabled { opacity:.3; cursor:not-allowed; box-shadow:none; background:#0b0918; color:var(--lite); transform:none; }
+.bd-btn-text {
+    width:auto; padding:0 8px 1px; font-size:9px; letter-spacing:.06em; text-transform:uppercase;
+}
+.bd-btn-text[aria-expanded="true"] { background:var(--acid); color:var(--void); border-color:#000; box-shadow:2px 2px 0 var(--pink); }
 .backdrop-hint { font-size:10px; color:var(--mute); margin-top:8px; line-height:1.5; }
+.bg-pos-panel {
+    margin-top:10px; padding-top:10px; border-top:1px dashed rgba(235,231,255,.22);
+}
+.bg-pos-panel[hidden] { display:none; }
+.bg-pos-head {
+    display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:9px;
+    font-family:var(--ui-pixel); font-weight:700; font-size:8px;
+    letter-spacing:.07em; text-transform:uppercase; color:var(--acid);
+}
+.bg-pos-reset {
+    padding:4px 7px 3px; border:1px solid rgba(45,226,255,.65); border-radius:0;
+    background:#0b0918; color:var(--cyan); box-shadow:2px 2px 0 var(--pink);
+    font-family:var(--ui-mono); font-weight:700; font-size:9px; letter-spacing:.05em;
+    text-transform:uppercase; cursor:pointer;
+    transition:background .12s, color .12s, transform .08s, box-shadow .08s;
+}
+.bg-pos-reset:hover { background:var(--acid); color:var(--void); border-color:#000; }
+.bg-pos-reset:active { transform:translate(2px, 2px); box-shadow:none; }
+.bg-pos-slider { display:block; margin:0 0 10px; }
+.bg-pos-slider > span {
+    display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;
+    font-family:var(--ui-mono); font-weight:700; font-size:9.5px;
+    letter-spacing:.04em; text-transform:uppercase; color:var(--lite);
+}
+.bg-pos-slider b {
+    color:var(--void); background:var(--acid); border:1px solid #000;
+    font-family:var(--ui-pixel); font-weight:700; font-size:8px; line-height:1;
+    padding:5px 6px 4px; min-width:46px; text-align:center;
+}
 
 /* manual-entry fields under the fetch box */
 .manual-entry { margin-top:16px; padding-top:14px; border-top:1px dashed rgba(235,231,255,.22); }
@@ -507,6 +540,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 
 /* mobile tool bar: hidden on desktop, only shown in the mobile/portrait layout */
 .tool-tabs { display:none; }
+.carousel-hud { display:none; }
 
 /* ---------- responsive chrome ---------- */
 @media (max-width:1340px) {
@@ -645,22 +679,29 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 /* native 9:16 story resolution: 1080x1920 CSS px (exported 1:1) */
 .story { flex:none; width:1080px; height:1920px; border-radius:48px; overflow:hidden; position:relative; box-shadow:0 80px 210px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.05); }
 .story-measure { border-radius:0; box-shadow:none; }
-.story-inner { position:absolute; inset:0; z-index:1; display:flex; flex-direction:column; overflow:hidden; background:var(--card-bg,#12100e); font-family:var(--card-font,'Space Grotesk',sans-serif); color:var(--card-text,#f2ede4); }
+/* rating-only entries: no review text, so hide review-specific decoration */
+.story.no-review .sc-review-zone::before { display:none; }
+/* --card-font is the title/header face; --card-body-font is the content face
+   (review copy, meta, cast, footer). Content defaults to DM Sans. */
+.story-inner { position:absolute; inset:0; z-index:1; display:flex; flex-direction:column; overflow:hidden; background:var(--card-bg,#12100e); font-family:var(--card-body-font,'DM Sans',sans-serif); color:var(--card-text,#f2ede4); }
 
 /* ---------- shared card elements ---------- */
 .sc-bg {
-    position:absolute; inset:0; z-index:1; background-size:cover; background-position:center;
-    /* blur radius + compensating scale come from the card's style variables */
+    position:absolute; inset:0; z-index:1; background-size:cover;
+    background-position:var(--card-bg-x, 50%) var(--card-bg-y, 50%);
+    /* blur radius + compensating scale + crop zoom come from the card's style variables */
     filter:blur(var(--card-blur, 0px));
-    transform:scale(var(--card-blur-scale, 1));
+    transform:scale(calc(var(--card-blur-scale, 1) * var(--card-bg-zoom, 1)));
+    transform-origin:var(--card-bg-x, 50%) var(--card-bg-y, 50%);
 }
 .sc-content { position:relative; z-index:3; display:flex; flex-direction:column; flex:0 0 60%; min-height:0; padding:107px 96px; overflow:hidden; }
 
-.sc-title { font-weight:700; line-height:1.04; letter-spacing:-1px; overflow-wrap:break-word; overflow:hidden; }
+.sc-title { font-family:var(--card-font,'Space Grotesk',sans-serif); font-weight:700; line-height:1.04; letter-spacing:-1px; overflow-wrap:break-word; overflow:hidden; }
 
 /* bottom 40% of the card: the review always starts here at a fixed font size (no shrinking) */
 .sc-review-zone { position:absolute; left:0; right:0; top:60%; bottom:0; z-index:4; display:flex; flex-direction:column; padding:0 96px 112px; }
 .sc-review { flex:1 1 auto; overflow:hidden; min-height:0; width:100%; text-align:justify; text-justify:inter-word; }
+.sc-review h3 { font-family:var(--card-font,'Space Grotesk',sans-serif); }
 /* continuation cards: review fills the entire card, top to bottom */
 .story.is-continued .sc-review-zone { top:0; padding:96px; }
 .tpl-editorial.is-continued .sc-review-zone { padding:107px; }
@@ -687,7 +728,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 /* =============================================== */
 .story.tpl-cinematic { background:var(--card-bg,#12100e); }
 .tpl-cinematic .sc-bg {
-    background-position:center 30%;
+    background-position:var(--card-bg-x, 50%) var(--card-bg-y, 30%);
 }
 .tpl-cinematic .sc-bg::before {
     /* vertical letterbox shading: heavy top & bottom, clear mid */
@@ -722,7 +763,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .tpl-cinematic .sc-meta {
     display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 46px;
     margin-top:20px;
-    font-family:'Inter',sans-serif;
+    font-family:var(--card-body-font,'DM Sans',sans-serif);
     font-size:27.5px; line-height:1.3; letter-spacing:0;
     color:rgba(var(--card-text-rgb, 242,237,228), .95);
     text-shadow:0 3px 21px rgba(0,0,0,.75);
@@ -754,7 +795,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .tpl-cinematic .sc-foot {
     border-top:3px solid rgba(255,255,255,.5);
     padding-top:40px;
-    font-family:'Inter',sans-serif;
+    font-family:var(--card-body-font,'DM Sans',sans-serif);
     font-weight:700;
     font-size:24px; letter-spacing:1px; text-transform:uppercase;
     color:rgba(255,255,255,.92);
@@ -809,7 +850,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .tpl-editorial .sc-meta {
     display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 44px;
     margin-top:26px;
-    font-family:'Inter',sans-serif;
+    font-family:var(--card-body-font,'DM Sans',sans-serif);
     font-size:31px; line-height:1.3; letter-spacing:0;
     color:rgba(var(--card-text-rgb, 28,26,23), .95);
 }
@@ -844,7 +885,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .tpl-editorial .sc-foot {
     border-top:3px solid rgba(var(--card-text-rgb, 28,26,23), .55);
     padding-top:36px;
-    font-family:'Inter',sans-serif;
+    font-family:var(--card-body-font,'DM Sans',sans-serif);
     font-weight:700;
     font-size:24px; letter-spacing:1px; text-transform:uppercase;
     color:rgba(var(--card-text-rgb, 28,26,23), .9);
@@ -906,7 +947,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     display:flex; flex-wrap:wrap; justify-content:center; align-items:baseline;
     gap:4px 26px;
     margin-top:18px;
-    font-family:'Inter',sans-serif;
+    font-family:var(--card-body-font,'DM Sans',sans-serif);
     font-size:27.5px; line-height:1.3; letter-spacing:0;
     color:rgba(var(--card-text-rgb, 238,238,238), .94);
     text-wrap:balance;
@@ -919,7 +960,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .tpl-noir .sc-cast {
     max-width:100%;
     margin-top:16px;
-    font-family:'Inter',sans-serif;
+    font-family:var(--card-body-font,'DM Sans',sans-serif);
     font-weight:400;
     font-size:24px; line-height:1.4; letter-spacing:0;
     color:rgba(var(--card-text-rgb, 238,238,238), .86);
@@ -992,7 +1033,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     display:flex; flex-wrap:wrap; align-items:baseline;
     gap:4px 26px;
     margin-top:24px;
-    font-family:'Inter',sans-serif;
+    font-family:var(--card-body-font,'DM Sans',sans-serif);
     font-size:27.5px; line-height:1.3; letter-spacing:0;
     color:rgba(var(--card-text-rgb, 242,237,228), .94);
 }
@@ -1087,7 +1128,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .tpl-editorial2 .sc-meta {
     display:flex; flex-wrap:wrap; gap:13px 40px;
     margin-top:32px;
-    font-family:'Inter',sans-serif;
+    font-family:var(--card-body-font,'DM Sans',sans-serif);
     font-size:29px; line-height:1.3; letter-spacing:0;
     color:var(--card-text,#f4f1ea);
     text-shadow:0 3px 21px rgba(0,0,0,.4);
@@ -1103,6 +1144,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     display:flex; align-items:center; justify-content:center;
 }
 .tpl-editorial2 .sc-rating {
+    font-family:var(--card-font,'Space Grotesk',sans-serif);
     font-weight:700; font-size:144px; line-height:.9; letter-spacing:-3.6px;
     color:var(--card-accent,#f4f1ea);
     text-shadow:0 5px 43px rgba(0,0,0,.35);
@@ -1112,13 +1154,14 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     align-self:flex-end;
     width:277px;
     margin-top:207px; /* keeps the cast list where it sat before the header grew */
-    font-family:'Inter',sans-serif;
+    font-family:var(--card-body-font,'DM Sans',sans-serif);
     font-size:24px; line-height:1.45; letter-spacing:0;
     color:var(--card-text,#f4f1ea);
     text-shadow:0 3px 21px rgba(0,0,0,.4);
 }
 .tpl-editorial2 .sc-cast .cast-label {
     display:block;
+    font-family:var(--card-font,'Space Grotesk',sans-serif);
     font-weight:700; font-size:27px; line-height:1.3;
     margin-bottom:40px;
     color:var(--card-accent,#f4f1ea);
@@ -1133,7 +1176,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     text-shadow:0 3px 27px rgba(0,0,0,.35);
 }
 .tpl-editorial2 .sc-review p {
-    font-family:'Inter',sans-serif;
+    font-family:var(--card-body-font,'DM Sans',sans-serif);
     font-size:24px; line-height:1.48; letter-spacing:0;
     color:rgba(var(--card-text-rgb, 244,241,234), .95);
     margin-bottom:21px;
@@ -1183,7 +1226,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     display:flex; flex-wrap:wrap; justify-content:center; align-items:baseline;
     gap:0 24px;
     margin-top:0;
-    font-family:'Inter',sans-serif;
+    font-family:var(--card-body-font,'DM Sans',sans-serif);
     font-size:27.5px; line-height:1.3; letter-spacing:0;
     color:rgba(var(--card-text-rgb, 242,237,228), .95);
     text-shadow:0 3px 21px rgba(0,0,0,.6);
@@ -1213,7 +1256,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     text-shadow:0 4px 30px rgba(0,0,0,.55);
 }
 .tpl-classic .sc-review p {
-    font-family:'Inter',sans-serif;
+    font-family:var(--card-body-font,'DM Sans',sans-serif);
     font-size:24px; line-height:1.6; letter-spacing:0;
     color:rgba(var(--card-text-rgb, 242,237,228), .95);
     margin:0 0 20px;
@@ -1224,7 +1267,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     justify-content:center;
     border-top:3px solid rgba(var(--card-text-rgb, 242,237,228), .8);
     padding:19px 0 10px;
-    font-family:'Inter',sans-serif;
+    font-family:var(--card-body-font,'DM Sans',sans-serif);
     font-weight:700; font-size:27.5px; line-height:1.3; letter-spacing:0;
     text-transform:none;
     color:var(--card-text,#f2ede4);
@@ -1232,15 +1275,52 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 }
 .tpl-classic.is-continued .sc-review-zone { padding:110px; }
 
-/* ---------- mobile/portrait: multi-card preview swipes sideways ---------- */
+/* ---------- multi-card preview: 3D coverflow carousel (mobile + desktop) ---------- */
+/* mobile/portrait base: stage scrolls sideways and the stack is a left-origin row
+   (applies to single cards too so mobile layout stays identical) */
 @media (max-width:920px) {
     .layout .stage {
         align-items:flex-start;
         overflow-x:auto;
         overscroll-behavior-x:contain;
         scrollbar-width:none;
+        -webkit-overflow-scrolling:touch;
     }
     .layout .stage::-webkit-scrollbar { display:none; }
     .story-wrap { justify-content:flex-start; align-items:flex-start; }
     .story-stack { flex-direction:row; align-items:flex-start; justify-content:flex-start; transform-origin:top left; }
 }
+/* carousel mode: any viewport with 2+ cards (JS adds .is-carousel to the stage) */
+.stage.is-carousel {
+    align-items:flex-start;
+    overflow-x:auto;
+    overscroll-behavior-x:contain;
+    scrollbar-width:none;
+    -webkit-overflow-scrolling:touch;
+}
+.stage.is-carousel::-webkit-scrollbar { display:none; }
+.stage.is-carousel .story-wrap { justify-content:flex-start; align-items:flex-start; }
+.stage.is-carousel .story-stack { flex-direction:row; align-items:flex-start; justify-content:flex-start; transform-origin:top left; }
+.stage.is-carousel .story-stack .story { will-change:transform, opacity; }
+/* keep the LIVE PREVIEW bar pinned while the stage scrolls sideways through the cards */
+.stage.is-carousel .stage-head { position:sticky; left:0; z-index:7; align-self:center; }
+.carousel-hud {
+    position:fixed; left:50%; bottom:10px; z-index:50;
+    transform:translateX(-50%);
+    display:flex; align-items:center; gap:9px;
+    padding:5px 9px; background:rgba(8,7,18,.86);
+    border:1px solid rgba(200,255,0,.42);
+    box-shadow:2px 2px 0 rgba(0,0,0,.65), 2px 2px 0 1px rgba(255,59,212,.25);
+    font-family:var(--ui-pixel); font-weight:700; font-size:8px;
+    letter-spacing:.08em; color:var(--acid); white-space:nowrap;
+}
+.carousel-hud[hidden] { display:none; }
+.carousel-dots { display:flex; align-items:center; gap:6px; }
+.carousel-dot {
+    width:11px; height:11px; padding:0; margin:0; border-radius:0;
+    border:1px solid var(--acid); background:transparent; cursor:pointer;
+    box-shadow:1px 1px 0 #000; transition:background .12s, box-shadow .12s, transform .08s;
+}
+.carousel-dot:hover { background:rgba(200,255,0,.35); }
+.carousel-dot.active { background:var(--acid); box-shadow:0 0 7px var(--acid); }
+.carousel-dot:active { transform:translate(1px, 1px); }
