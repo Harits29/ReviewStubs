@@ -1462,6 +1462,52 @@ function saveBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 /* ---------- export: one PNG per card, no archive to unpack ---------- */
+// Web Share API with files: opens the phone's native share sheet so a card can go
+// straight to Photos, Messages, Instagram, etc. Hidden where files can't be shared.
+let shareCache = null; // { signature, indices, files } so a retry skips re-rendering
+function detectShareSupport() {
+  const none = { single: false, multiple: false };
+  try {
+    if (typeof navigator === "undefined" || typeof navigator.share !== "function"
+      || typeof navigator.canShare !== "function" || typeof File !== "function") return none;
+    const probe = () => new File([new Blob(["card"], { type: "image/png" })], "card.png", { type: "image/png" });
+    if (!navigator.canShare({ files: [probe()] })) return none;
+    return { single: true, multiple: !!navigator.canShare({ files: [probe(), probe()] }) };
+  } catch (err) {
+    return none;
+  }
+}
+let shareSupport = detectShareSupport();
+function shareLabel(total) {
+  if (total > 1) return shareSupport.multiple ? "Share " + total + " images" : "Share this image";
+  return "Share image";
+}
+function activeCardIndex() {
+  const stack = $("storyStack"), stage = stack && stack.parentElement && stack.parentElement.parentElement;
+  const total = stack ? stack.children.length : 0;
+  if (total > 1 && stage && carouselPitch) {
+    return Math.max(0, Math.min(total - 1, Math.round(stage.scrollLeft / carouselPitch)));
+  }
+  return 0;
+}
+function shareIndices(total) {
+  if (total <= 1) return [0];
+  if (shareSupport.multiple) return Array.from({ length: total }, (_, i) => i);
+  // single-file share sheets get the card currently in view
+  return [activeCardIndex()];
+}
+function sameIndices(a, b) {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+// everything that changes the rendered pixels; an unrelated re-render (webfont
+// loading, carousel pose) keeps the signature, so cached share files stay valid
+function shareSignature() {
+  const s = state;
+  return JSON.stringify([
+    getData(), s.tpl, s.font, s.contentFont, s.accent, s.bg, s.text,
+    s.duotone, s.blur, s.bgX, s.bgY, s.bgZoom || 1
+  ]);
+}
 function finishExport() {
   setExportBusy(false);
   if (pendingRender) {
@@ -1478,17 +1524,23 @@ function setExportStatus(message, isError) {
 }
 function setExportBusy(busy) {
   exportBusy = busy;
-  const btn = $("downloadBtn");
+  const btn = $("downloadBtn"), shareBtn = $("shareBtn");
   if (btn) btn.disabled = busy;
+  if (shareBtn) shareBtn.disabled = busy;
   document.querySelectorAll("#cardDownloadsList .card-dl-btn").forEach(b => { b.disabled = busy; });
 }
 function updateExportUI(total) {
-  const btn = $("downloadBtn"), wrap = $("cardDownloads"), list = $("cardDownloadsList");
+  const btn = $("downloadBtn"), shareBtn = $("shareBtn"), wrap = $("cardDownloads"), list = $("cardDownloadsList");
   if (btn) {
     btn.innerHTML = total > 1
       ? "Download " + total + " PNGs &middot; 1080&times;1920"
       : "Download PNG &middot; 1080&times;1920";
     btn.disabled = exportBusy;
+  }
+  if (shareBtn) {
+    shareBtn.hidden = !shareSupport.single;
+    shareBtn.disabled = exportBusy;
+    shareBtn.innerHTML = shareLabel(total);
   }
   if (wrap) wrap.hidden = total < 2;
   if (list) {
@@ -1631,6 +1683,48 @@ $("cardDownloadsList").addEventListener("click", (e) => {
   const btn = e.target.closest && e.target.closest(".card-dl-btn");
   if (!btn) return;
   exportOne(Number(btn.dataset.index));
+});
+$("shareBtn").addEventListener("click", async () => {
+  if (exportBusy || !shareSupport.single) return;
+  const stack = $("storyStack");
+  const total = stack ? stack.querySelectorAll(".story").length : 0;
+  if (!total) return;
+  const indices = shareIndices(total);
+  const signature = shareSignature();
+  const title = "ReviewStubs \u2014 " + getData().title;
+  const cached = shareCache && shareCache.signature === signature && sameIndices(shareCache.indices, indices);
+  setExportBusy(true);
+  let files = cached ? cached.files : null;
+  if (!files) {
+    try {
+      const outputs = await renderCards(indices, Date.now());
+      files = outputs.map(o => new File([o.blob], o.name, { type: "image/png" }));
+      shareCache = { signature, indices, files };
+    } catch (err) {
+      console.error("Share render failed:", err);
+      setExportStatus("Could not prepare the image for sharing. Try downloading instead.", true);
+      finishExport();
+      return;
+    }
+  }
+  try {
+    // No awaits between a cache hit and navigator.share, so a retry still counts
+    // as a fresh tap when the first attempt's user activation had expired.
+    await navigator.share({ files, title });
+    setExportStatus(files.length > 1 ? "Shared " + files.length + " images." : "Image shared.");
+  } catch (err) {
+    if (err && err.name === "AbortError") {
+      // the share sheet was dismissed - not an error
+      if (!pendingRender) setExportStatus("");
+    } else if (err && err.name === "NotAllowedError") {
+      setExportStatus("Tap Share again to open the share sheet.");
+    } else {
+      console.error("Share failed:", err);
+      setExportStatus("Could not share. Try downloading instead.", true);
+    }
+  } finally {
+    finishExport();
+  }
 });
 async function fetchTMDB(forcedTitle) {
   const status = $("fetchStatus");

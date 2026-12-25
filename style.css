@@ -422,6 +422,12 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .btn.ghost { background:transparent; color:var(--paper); border-color:var(--line-2); }
 .btn.ghost:hover { background:var(--paper); color:var(--ink); border-color:var(--paper); }
 .btn.ghost:active { background:#c9c9c3; }
+.btn.ghost:disabled, .btn.ghost:disabled:hover {
+    opacity:.45; cursor:wait; background:transparent; color:var(--paper); border-color:var(--line-2);
+}
+.btn-share { margin-top:8px; }
+.btn-share[hidden] { display:none; }
+.btn-share::after { content:"\2197"; margin-left:9px; }
 
 .status {
     font-family:var(--ui-mono); font-size:9px; line-height:1.6; letter-spacing:.03em;
