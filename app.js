@@ -464,6 +464,7 @@ function render() {
   applyDuotone(pickBackdrop(d), seq);
 }
 // preview only: the real cards stay 1080x1920; the stack is visually shrunk to fit the stage
+let previewScale = 1, previewMobile = false;
 function applyPreviewScale() {
   const stack = $("storyStack"), wrap = stack && stack.parentElement;
   const stage = wrap && wrap.parentElement;
@@ -472,12 +473,21 @@ function applyPreviewScale() {
   const px = (v) => parseFloat(v) || 0;
   const padX = px(cs.paddingLeft) + px(cs.paddingRight);
   const padY = px(cs.paddingTop) + px(cs.paddingBottom);
-  // bounded = desktop stage is a viewport-height scroll pane; on mobile the page itself scrolls
+  // bounded = stage is a viewport-height scroll pane on both desktop and mobile
   const bounded = cs.overflowY === "auto" || cs.overflowY === "scroll";
+  // mobile/portrait lays cards out in a horizontal swipe row instead of a vertical column
+  const mobile = window.matchMedia("(max-width: 920px)").matches;
+  const cards = stack.children.length;
+  const gap = parseFloat(getComputedStyle(stack).columnGap) || 0;
+  // remember which card is being viewed so a rescale (sheet open, rotation) keeps it in view
+  let page = 0;
+  if (previewMobile && previewScale > 0 && cards > 1) {
+    page = Math.round(stage.scrollLeft / ((1080 + gap) * previewScale));
+  }
   // fit to the stage's inner width (leave a little room for the card shadow)
   let scale = Math.max(160, stage.clientWidth - padX - 20) / 1080;
   if (bounded) {
-    // desktop: shrink so the first card fits fully in view, no cut-off at the bottom
+    // shrink so the first card fits fully in view, no cut-off at the bottom
     const head = stage.querySelector(".stage-head");
     const headH = head ? head.offsetHeight + px(getComputedStyle(head).marginBottom) : 0;
     const availH = Math.max(240, stage.clientHeight - padY - headH - 28);
@@ -485,9 +495,24 @@ function applyPreviewScale() {
   }
   scale = Math.min(0.62, Math.max(0.14, scale));
   stack.style.transform = "scale(" + scale + ")";
-  // extra height under the scaled stack for the card's drop shadow
+  // extra room for the card's drop shadow
   const extra = bounded ? 24 : 12;
   wrap.style.height = Math.ceil(stack.offsetHeight * scale + extra) + "px";
+  if (mobile) {
+    // a transformed stack keeps its unscaled layout box, so size the wrap to the
+    // scaled row and let the stage scroll sideways through the cards
+    // (+ trailing space so the last card can snap to the left edge like the others)
+    const tail = cards > 1 ? Math.max(0, stage.clientWidth - padX - 1080 * scale) : 0;
+    wrap.style.width = Math.ceil(stack.offsetWidth * scale + (cards > 1 ? extra : 0) + tail) + "px";
+  } else {
+    wrap.style.width = "";
+  }
+  if (mobile && cards > 1) {
+    const pitch = (1080 + gap) * scale;
+    stage.scrollLeft = Math.round(Math.min(page, cards - 1) * pitch);
+  }
+  previewScale = scale;
+  previewMobile = mobile;
 }
 let previewRaf = 0;
 function queuePreviewScale() {
@@ -582,6 +607,37 @@ document.querySelectorAll(".tpl").forEach(btn => {
     render();
   });
 });
+/* ---------- mobile tool bar: tabs + sheet above the bar ---------- */
+const TOOL_PANELS = { input: "panelInput", template: "panelTemplate", style: "panelStyle", export: "panelExport" };
+const mobileToolMq = window.matchMedia("(max-width: 920px)");
+let activeTool = "";
+function setActiveTool(name) {
+  // tapping the active tab again closes its sheet, leaving the card full-view
+  activeTool = (name && name === activeTool) ? "" : (name || "");
+  document.querySelectorAll(".controls .panel").forEach(p => {
+    p.classList.toggle("is-open", !!activeTool && p.id === TOOL_PANELS[activeTool]);
+  });
+  document.querySelectorAll(".tool-tab").forEach(b => {
+    const on = b.dataset.tool === activeTool;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-expanded", on ? "true" : "false");
+  });
+  queuePreviewScale();
+}
+document.querySelectorAll(".tool-tab").forEach(b => {
+  b.addEventListener("click", () => {
+    setActiveTool(b.dataset.tool);
+    const panel = activeTool && $(TOOL_PANELS[activeTool]);
+    if (panel) panel.scrollTop = 0;
+  });
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || !activeTool || !mobileToolMq.matches) return;
+  if (!$("colorPopover").hidden) return; // let the color picker close first
+  setActiveTool("");
+});
+if (mobileToolMq.addEventListener) mobileToolMq.addEventListener("change", queuePreviewScale);
+
 /* ---------- color fields: trigger buttons + custom retro popover picker ---------- */
 const COLOR_PALETTE = [
   { name: "Mustard", hex: "#e7b33c" }, { name: "Amber", hex: "#f0c24b" }, { name: "Red", hex: "#d94f30" }, { name: "Teal", hex: "#2c8c7f" },
@@ -1279,6 +1335,8 @@ async function fetchTMDB(forcedTitle) {
 }
 $("tmdbFetchBtn")?.addEventListener("click", () => fetchTMDB());
 render();
+// mobile/portrait: start with the Review sheet open so the Letterboxd link field is visible
+if (mobileToolMq.matches) setActiveTool("input");
 // webfonts change text metrics: re-paginate once they are ready / finish loading
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(() => render());

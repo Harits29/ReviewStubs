@@ -505,6 +505,9 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .tpl-thumb.tpl-classic::after { content:''; position:absolute; left:7px; right:7px; top:6px; height:2px; background:#f2ede4; }
 .tpl-thumb.tpl-classic::before { content:''; position:absolute; left:5px; right:5px; bottom:5px; height:1.5px; background:#f2ede4; }
 
+/* mobile tool bar: hidden on desktop, only shown in the mobile/portrait layout */
+.tool-tabs { display:none; }
+
 /* ---------- responsive chrome ---------- */
 @media (max-width:1340px) {
     .stage::before, .stage::after { display:none; }
@@ -520,15 +523,77 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     .topbar { gap:14px; padding:12px 20px; }
 }
 @media (max-width:920px) {
-    body { display:block; height:auto; overflow:visible; }
-    .layout { display:block; overflow:visible; }
-    .controls {
-        overflow:visible; border-right:none;
-        border-bottom:1px solid rgba(200,255,0,.35);
-        padding:20px 20px 38px;
+    body { display:flex; height:100vh; height:100dvh; overflow:hidden; }
+    .ticker { display:none; }
+    .layout { display:flex; flex-direction:column; flex:1 1 0; min-height:0; overflow:hidden; }
+
+    /* preview card is the main view: takes all remaining height above the tool bar */
+    .stage {
+        order:1; flex:1 1 0; min-height:0; min-width:0;
+        overflow-y:auto; overflow-x:hidden;
+        padding:14px 16px 20px;
     }
-    .stage { overflow:visible; padding:20px 16px 44px; }
-    .stage::before, .stage::after { display:none; }
+    .stage::before, .stage::after, .stage-ascii { display:none; }
+    .stage-head { margin-bottom:14px; max-width:none; }
+
+    /* tools become a bottom bar: tabs + a compact sheet opening above them */
+    .controls {
+        order:2; flex:none; min-height:0; z-index:6;
+        display:flex; flex-direction:column;
+        overflow:visible; padding:0;
+        border-right:none;
+        border-top:1px solid rgba(200,255,0,.4);
+        box-shadow:0 -12px 34px rgba(0,0,0,.55);
+    }
+    .deck-head, .deck-foot { display:none; }
+
+    .tool-tabs {
+        order:2; flex:none;
+        display:flex; align-items:stretch;
+        background:linear-gradient(180deg, #0e0b1a 0%, #07060e 100%);
+        padding-bottom:env(safe-area-inset-bottom, 0px);
+    }
+    .tool-tab {
+        --acc:var(--acid);
+        position:relative; flex:1 1 0; min-width:0;
+        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px;
+        height:56px; padding:6px 4px; border:0; border-right:1px solid rgba(235,231,255,.12);
+        border-radius:0; background:transparent; color:var(--mute);
+        font-family:var(--ui-pixel); cursor:pointer; touch-action:manipulation;
+        transition:background .12s, color .12s;
+    }
+    .tool-tab:last-child { border-right:0; }
+    .tool-tab--input { --acc:var(--acid); }
+    .tool-tab--template { --acc:var(--cyan); }
+    .tool-tab--style { --acc:var(--pink); }
+    .tool-tab--export { --acc:var(--orange); }
+    .tool-tab .tt-num { font-size:7px; letter-spacing:.1em; color:var(--acc); }
+    .tool-tab .tt-label {
+        font-family:var(--ui-display); font-weight:800; font-size:9px; line-height:1;
+        letter-spacing:.04em; text-transform:uppercase; white-space:nowrap;
+    }
+    .tool-tab:hover { color:var(--lite); background:rgba(235,231,255,.05); }
+    .tool-tab.active { background:var(--acc); color:var(--void); }
+    .tool-tab.active .tt-num { color:rgba(6,5,11,.65); }
+    .tool-tab.active::after {
+        content:"\25BE"; position:absolute; top:0; left:50%; transform:translate(-50%,-58%);
+        font-size:13px; line-height:1; color:var(--acc);
+    }
+
+    .controls .panel {
+        order:1; display:none; position:relative;
+        margin:0; padding:0 14px 16px;
+        max-height:40dvh; overflow-y:auto; overscroll-behavior:contain;
+        border:none; border-bottom:1px solid rgba(235,231,255,.14);
+        box-shadow:none;
+    }
+    .controls .panel.is-open { display:block; }
+    .controls .panel::after { display:none; }
+    .controls .panel h2 {
+        position:sticky; top:0; z-index:3;
+        margin:0 -14px 14px; height:34px;
+    }
+
     .topbar { flex-wrap:wrap; row-gap:10px; padding:13px 20px; }
     .topbar-meta { display:none; }
     .topbar-ascii { display:none; }
@@ -541,13 +606,12 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     .brand-star { font-size:26px; text-shadow:2px 2px 0 var(--pink); }
     .topbar-sub { font-size:7px; letter-spacing:.04em; }
     .topbar-signal { font-size:7px; gap:6px; }
-    .ticker { height:26px; }
-    .ticker-set { height:26px; font-size:9px; }
-    .controls { padding:16px 12px 32px; }
-    .deck-head { margin-bottom:13px; }
-    .panel { box-shadow:4px 4px 0 rgba(0,0,0,.6); margin-bottom:18px; padding:0 12px 14px; }
-    .panel h2 { margin:0 -12px 14px; height:34px; font-size:10px; gap:8px; }
+    .ticker { display:none; }
+    .controls .panel { padding:0 12px 14px; max-height:42dvh; }
+    .controls .panel h2 { margin:0 -12px 14px; height:34px; font-size:10px; gap:8px; }
     .panel h2 .h-num { padding:0 9px; font-size:9px; }
+    .tool-tab { height:54px; gap:4px; }
+    .tool-tab .tt-label { font-size:8.5px; }
     .controls input[type="text"], .controls input[type="url"], .controls input[type="number"],
     .controls textarea, .controls select, .cp-hex { font-size:16px; } /* stops iOS zoom-on-focus */
     .style-grid { gap:7px; }
@@ -558,8 +622,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     .tpl-thumb { width:24px; height:32px; }
     .tpl-name { font-size:9.5px; }
     .btn { font-size:9.5px; padding:13px 10px; }
-    .stage { padding:18px 12px 38px; }
-    .stage-head { padding:9px 10px; gap:8px; font-size:7px; margin-bottom:18px; }
+    .stage { padding:10px 12px 14px; }
+    .stage-head { display:none; }
     .stage-mid { display:none; }
     .stage-tag, .stage-dim { white-space:nowrap; }
     .status { font-size:10.5px; }
@@ -1167,3 +1231,16 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     text-shadow:0 3px 21px rgba(0,0,0,.6);
 }
 .tpl-classic.is-continued .sc-review-zone { padding:110px; }
+
+/* ---------- mobile/portrait: multi-card preview swipes sideways ---------- */
+@media (max-width:920px) {
+    .layout .stage {
+        align-items:flex-start;
+        overflow-x:auto;
+        overscroll-behavior-x:contain;
+        scrollbar-width:none;
+    }
+    .layout .stage::-webkit-scrollbar { display:none; }
+    .story-wrap { justify-content:flex-start; align-items:flex-start; }
+    .story-stack { flex-direction:row; align-items:flex-start; justify-content:flex-start; transform-origin:top left; }
+}

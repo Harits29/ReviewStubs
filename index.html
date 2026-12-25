@@ -50,7 +50,15 @@
       <span>CH.01</span>
     </div>
 
-    <section class="panel panel--input">
+    <!-- mobile/portrait: horizontal tool bar under the preview card -->
+    <nav class="tool-tabs" id="toolTabs" aria-label="Tools">
+      <button type="button" class="tool-tab tool-tab--input" data-tool="input" aria-expanded="false" aria-controls="panelInput"><span class="tt-num">01</span><span class="tt-label">Review</span></button>
+      <button type="button" class="tool-tab tool-tab--template" data-tool="template" aria-expanded="false" aria-controls="panelTemplate"><span class="tt-num">02</span><span class="tt-label">Template</span></button>
+      <button type="button" class="tool-tab tool-tab--style" data-tool="style" aria-expanded="false" aria-controls="panelStyle"><span class="tt-num">03</span><span class="tt-label">Style</span></button>
+      <button type="button" class="tool-tab tool-tab--export" data-tool="export" aria-expanded="false" aria-controls="panelExport"><span class="tt-num">04</span><span class="tt-label">Export</span></button>
+    </nav>
+
+    <section class="panel panel--input" id="panelInput">
       <h2><span class="h-num">01</span><span class="h-label">Review</span><span class="h-glyph" aria-hidden="true">[&#9632;&#9633;&#9633;]</span></h2>
       <label class="field"><span>Letterboxd review link</span>
         <input type="url" id="lbUrl" placeholder="https://letterboxd.com/username/review/...">
@@ -74,7 +82,7 @@
       </details>
     </section>
 
-    <section class="panel panel--template">
+    <section class="panel panel--template" id="panelTemplate">
       <h2><span class="h-num">02</span><span class="h-label">Template</span><span class="h-glyph" aria-hidden="true">[&#9632;&#9632;&#9633;]</span></h2>
       <div class="templates" id="templatePicker">
         <button class="tpl active" data-tpl="cinematic"><span class="tpl-thumb tpl-cinematic"></span><span class="tpl-text"><span class="tpl-name">Design 1</span><span class="tpl-code">CINEMATIC</span></span><span class="tpl-tick" aria-hidden="true">&#9632;</span></button>
@@ -86,7 +94,7 @@
       </div>
     </section>
 
-    <section class="panel panel--style">
+    <section class="panel panel--style" id="panelStyle">
       <h2><span class="h-num">03</span><span class="h-label">Style</span><span class="h-glyph" aria-hidden="true">[&#9632;&#9632;&#9632;]</span></h2>
       <div class="backdrop-bar" id="backdropBar" hidden>
         <div class="backdrop-row">
@@ -164,7 +172,7 @@
       <button class="btn ghost" id="resetStyle">Reset style</button>
     </section>
 
-    <section class="panel panel--export">
+    <section class="panel panel--export" id="panelExport">
       <h2><span class="h-num">04</span><span class="h-label">Export</span><span class="h-glyph" aria-hidden="true">[&#9632;&#9632;&#9632;]</span></h2>
       <button class="btn primary" id="downloadBtn">Download PNG &middot; 1080&times;1920</button>
     </section>
