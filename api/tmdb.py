@@ -100,8 +100,11 @@ def lookup(title, api_key=None):
         return None
 
     mid = sdata["results"][0]["id"]
+    # include_image_language must be explicit: without it TMDB's credits+images
+    # response can come back English-only, hiding every textless backdrop.
     durl = TMDB_BASE + "/movie/%d?" % mid + urlencode(
-        {"api_key": api_key, "append_to_response": "credits,images"}
+        {"api_key": api_key, "append_to_response": "credits,images",
+         "include_image_language": "en,null"}
     )
     ddata = _get_json(durl)
 
@@ -110,6 +113,9 @@ def lookup(title, api_key=None):
     # are skipped for the alternates; if that leaves nothing, keep them all.
     def _is_english(img):
         return img.get("iso_639_1") in (None, "", "en")
+
+    def _is_textless(img):
+        return img.get("iso_639_1") in (None, "", "xx")
 
     def _area(img):
         return (img.get("width") or 0) * (img.get("height") or 0)
@@ -123,12 +129,14 @@ def lookup(title, api_key=None):
 
     images = ddata.get("images", {})
 
-    # backdrops: highest resolution first (4K before 1080p), then most voted.
-    # Original size is fetched so the 1080x1920 story crop stays sharp.
+    # backdrops: textless first (tagged backdrops have a title/text baked in),
+    # then highest resolution (4K before 1080p), then most voted. Original size
+    # is fetched so the 1080x1920 story crop stays sharp.
     raw_backdrops = [b for b in images.get("backdrops", []) if b.get("file_path")]
     en_backdrops = [b for b in raw_backdrops if _is_english(b)] or raw_backdrops
     en_backdrops.sort(
-        key=lambda b: (_area(b), b.get("vote_count") or 0, b.get("vote_average") or 0),
+        key=lambda b: (1 if _is_textless(b) else 0, _area(b),
+                       b.get("vote_count") or 0, b.get("vote_average") or 0),
         reverse=True,
     )
     backdrops = [IMAGE_BASE + "/original" + b["file_path"] for b in en_backdrops[:6]]

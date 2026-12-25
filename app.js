@@ -1894,7 +1894,8 @@ async function fetchTMDB(forcedTitle) {
   if (!title) { status.textContent = "Add a movie title first."; status.className = "status err"; return; }
   status.textContent = "Searching TMDB..."; status.className = "status";
   try {
-    const res = await fetch("/api/tmdb?title=" + encodeURIComponent(title));
+    // v=2 busts browser + Vercel edge caches from the old (English-only) backdrop list
+    const res = await fetch("/api/tmdb?title=" + encodeURIComponent(title) + "&v=2");
     if (res.status === 404) { status.textContent = "No TMDB match found."; status.className = "status err"; return; }
     if (res.status === 429) { status.textContent = "Too many requests - wait a moment and try again."; status.className = "status err"; return; }
     if (!res.ok) { status.textContent = "TMDB lookup failed. Please try again."; status.className = "status err"; return; }
