@@ -4,10 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#0a0a0a" id="themeColorMeta">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' blob: data: https:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <title>ReviewStubs — Letterboxd review to Instagram story</title>
-<script>
-try { if (localStorage.getItem("reviewstubs-ui-theme") === "light") document.documentElement.dataset.theme = "light"; } catch (e) {}
-</script>
+<meta name="description" content="Turn any Letterboxd review into a 1080×1920 Instagram Story card. Six templates, duotone backdrops and one-tap PNG export — free, no account, everything renders in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ReviewStubs">
+<meta property="og:title" content="ReviewStubs — Letterboxd review to Instagram story">
+<meta property="og:description" content="Turn any Letterboxd review into a 1080×1920 Instagram Story card. Six templates, duotone backdrops and one-tap PNG export.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="ReviewStubs — Letterboxd review to Instagram story">
+<meta name="twitter:description" content="Turn any Letterboxd review into a 1080×1920 Instagram Story card. Six templates, duotone backdrops and one-tap PNG export.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script src="theme-init.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Montserrat:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@400;500;700&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Unbounded:wght@400;600;800;900&display=swap" rel="stylesheet">
@@ -266,7 +274,7 @@ try { if (localStorage.getItem("reviewstubs-ui-theme") === "light") document.doc
 </div>
 <!-- offscreen card used to measure how much review text fits per card -->
 <div class="story story-measure" id="storyMeasure" aria-hidden="true"><div class="story-inner" id="measureInner"></div></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="vendor/html2canvas.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -98,15 +98,21 @@ async function fetchBlobUrl(url, viaProxy) {
     return URL.createObjectURL(new Blob([await res.arrayBuffer()], { type: "image/jpeg" }));
   } catch (e) { return ""; }
 }
+// TMDB's image CDN sends Access-Control-Allow-Origin: *, so those images can be
+// fetched straight from the browser (no serverless hop / bandwidth). Everything
+// else (e.g. Letterboxd images) goes through /api/proxy first.
+const DIRECT_CORS_IMG = /^https:\/\/image\.tmdb\.org\//i;
 function loadCorsImage(url) {
   if (duoImgCache.has(url)) return duoImgCache.get(url);
   const p = (async () => {
     if (/^(data:|blob:)/i.test(url)) return loadPlainImage(url);
-    // local /proxy first (works for any host, no CORS noise), then direct fetch/plain image
-    for (const viaProxy of [true, false]) {
+    // direct first for CORS-friendly hosts, /api/proxy first for the rest (works for any allow-listed host, no CORS noise)
+    const order = DIRECT_CORS_IMG.test(url) ? [false, true] : [true, false];
+    for (const viaProxy of order) {
       const objUrl = await fetchBlobUrl(url, viaProxy);
-      const img = await loadPlainImage(objUrl || (viaProxy ? "data:," : url));
-      if (objUrl) URL.revokeObjectURL(objUrl);
+      if (!objUrl) continue;
+      const img = await loadPlainImage(objUrl);
+      URL.revokeObjectURL(objUrl);
       if (img && (img.naturalWidth || img.width)) return img;
     }
     return null;
@@ -1313,6 +1319,9 @@ async function fetchLetterboxd() {
   const url = $("lbUrl").value.trim();
   const status = $("fetchStatus");
   if (!url) { status.textContent = "Paste a Letterboxd review link first."; status.className = "status err"; return; }
+  if (!/^https?:\/\/((www\.)?letterboxd\.com|boxd\.it)(\/|$)/i.test(url)) {
+    status.textContent = "Paste a Letterboxd link (letterboxd.com or boxd.it)."; status.className = "status err"; return;
+  }
   status.textContent = "Fetching Letterboxd..."; status.className = "status";
   let title = "";
   let html = "";
@@ -1320,10 +1329,17 @@ async function fetchLetterboxd() {
     // try the local proxy first (no CORS), fall back to direct fetch
     const proxyUrl = "/api/proxy?url=" + encodeURIComponent(url);
     let res;
+    let proxyStatus = 0;
     try {
       res = await fetch(proxyUrl);
+      proxyStatus = res.status;
       if (!res.ok) throw new Error("proxy miss");
     } catch (e) {
+      if (proxyStatus === 429) {
+        status.textContent = "Too many requests - wait a moment and try again.";
+        status.className = "status err";
+        return;
+      }
       res = await fetch(url);
     }
     html = await res.text();
@@ -1414,7 +1430,7 @@ $("fetchBtn").addEventListener("click", fetchLetterboxd);
 async function urlToDataUrl(url) {
   if (/^data:/i.test(url)) return url; // already inlined (e.g. duotone output)
   try {
-    const res = await fetch(url, { mode: "cors", cache: "no-store" });
+    const res = await fetch(url, { mode: "cors", cache: "force-cache" });
     if (!res.ok) return null;
     const blob = await res.blob();
     return await new Promise((resolve) => {
@@ -1755,7 +1771,9 @@ async function fetchTMDB(forcedTitle) {
   status.textContent = "Searching TMDB..."; status.className = "status";
   try {
     const res = await fetch("/api/tmdb?title=" + encodeURIComponent(title));
-    if (!res.ok) { status.textContent = "No TMDB match found."; status.className = "status err"; return; }
+    if (res.status === 404) { status.textContent = "No TMDB match found."; status.className = "status err"; return; }
+    if (res.status === 429) { status.textContent = "Too many requests - wait a moment and try again."; status.className = "status err"; return; }
+    if (!res.ok) { status.textContent = "TMDB lookup failed. Please try again."; status.className = "status err"; return; }
     const d = await res.json();
     // backdrop choices: TMDB images list, or the single default backdrop
     state.backdrops = (d.backdrops && d.backdrops.length) ? d.backdrops : (d.backdrop ? [d.backdrop] : []);

@@ -5,13 +5,12 @@ serverless functions (api/proxy.py, api/tmdb.py), so local and production behave
 identically. Run:  python server.py  ->  http://127.0.0.1:4444/
 """
 import http.server
-import json
 import os
 import socketserver
 from urllib.parse import parse_qs, urlparse
 
-from api.proxy import fetch_target
-from api.tmdb import lookup
+from api.proxy import respond as proxy_respond
+from api.tmdb import respond as tmdb_respond
 
 PORT = int(os.environ.get("PORT", "4444"))
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -21,12 +20,23 @@ CONTENT_TYPES = {
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
     ".json": "application/json; charset=utf-8",
+    ".webmanifest": "application/manifest+json",
+    ".txt": "text/plain; charset=utf-8",
+    ".xml": "application/xml; charset=utf-8",
     ".svg": "image/svg+xml",
     ".png": "image/png",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".webp": "image/webp",
     ".ico": "image/x-icon",
+    ".woff2": "font/woff2",
+}
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
 }
 
 
@@ -57,63 +67,56 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         qs = parse_qs(parsed.query)
         # /api/* matches production; /proxy and /tmdb are kept as local aliases.
         if parsed.path in ("/api/proxy", "/proxy"):
-            self._proxy(qs)
+            self._api(proxy_respond, parsed.query)
         elif parsed.path in ("/api/tmdb", "/tmdb"):
-            self._tmdb(qs)
+            self._api(tmdb_respond, parsed.query)
+        elif parsed.path.startswith("/api/"):
+            headers = dict(SECURITY_HEADERS)
+            headers["Content-Type"] = "text/plain; charset=utf-8"
+            headers["Cache-Control"] = "no-store"
+            self._send(404, headers, b"not found")
         else:
             self._static(parsed.path)
 
-    def _proxy(self, qs):
-        target = qs.get("url", [""])[0]
-        if not target:
-            self._send(400, "text/plain; charset=utf-8", b"missing url")
-            return
-        try:
-            status, _final_url, ctype, body = fetch_target(target)
-        except ValueError as e:
-            self._send(400, "text/plain; charset=utf-8", str(e).encode())
-            return
-        except Exception as e:
-            self._send(502, "text/plain; charset=utf-8", ("proxy failed: %s" % e).encode())
-            return
-        self._send(status, ctype or "text/html; charset=utf-8", body, cors=True)
-
-    def _tmdb(self, qs):
-        title = qs.get("title", [""])[0].strip()
-        if not title:
-            self._send(400, "text/plain; charset=utf-8", b"missing title")
-            return
-        try:
-            out = lookup(title)
-        except RuntimeError as e:
-            self._send(500, "text/plain; charset=utf-8", str(e).encode(), cors=True)
-            return
-        except Exception as e:
-            self._send(502, "text/plain; charset=utf-8", str(e).encode(), cors=True)
-            return
-        if out is None:
-            self._send(404, "text/plain; charset=utf-8", b"no tmdb match", cors=True)
-            return
-        self._send(200, "application/json", json.dumps(out).encode(), cors=True)
+    def _api(self, respond, query_string):
+        client_ip = self.client_address[0] if self.client_address else ""
+        status, headers, body = respond(query_string, client_ip)
+        self._send(status, headers, body)
 
     def _static(self, path):
         rel = path.lstrip("/") or "index.html"
         full = os.path.normpath(os.path.join(ROOT, rel))
         inside = full == ROOT or full.startswith(ROOT + os.sep)
         hidden = any(part.startswith(".") for part in rel.replace("\\", "/").split("/"))
-        if not inside or hidden or not os.path.isfile(full):
-            full = os.path.join(ROOT, "index.html")  # SPA-style fallback
-        with open(full, "rb") as f:
-            data = f.read()
-        ctype = CONTENT_TYPES.get(os.path.splitext(full)[1].lower(), "application/octet-stream")
-        self._send(200, ctype, data)
+        ext = os.path.splitext(full)[1].lower()
+        if inside and not hidden and os.path.isfile(full) and ext in CONTENT_TYPES:
+            with open(full, "rb") as f:
+                data = f.read()
+            # no-cache so edits on disk show up on refresh during development
+            headers = dict(SECURITY_HEADERS)
+            headers["Content-Type"] = CONTENT_TYPES[ext]
+            headers["Cache-Control"] = "no-cache"
+            self._send(200, headers, data)
+        elif "." not in rel.rsplit("/", 1)[-1]:
+            # extension-less path -> SPA route, serve the app shell
+            with open(os.path.join(ROOT, "index.html"), "rb") as f:
+                data = f.read()
+            headers = dict(SECURITY_HEADERS)
+            headers["Content-Type"] = "text/html; charset=utf-8"
+            headers["Cache-Control"] = "no-cache"
+            self._send(200, headers, data)
+        else:
+            # missing asset / non-site file (README, server.py, ...): 404 like production
+            headers = dict(SECURITY_HEADERS)
+            headers["Content-Type"] = "text/plain; charset=utf-8"
+            headers["Cache-Control"] = "no-store"
+            self._send(404, headers, b"not found")
 
-    def _send(self, status, ctype, body, cors=False):
+    def _send(self, status, headers, body):
         self.send_response(status)
-        self.send_header("Content-Type", ctype)
+        for key, value in headers.items():
+            self.send_header(key, value)
         self.send_header("Content-Length", str(len(body)))
-        if cors:
-            self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -125,7 +128,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 class Server(socketserver.ThreadingTCPServer):
-    allow_reuse_address = True
+    # On Windows SO_REUSEADDR lets a second process silently bind the same port,
+    # so only enable it on POSIX where it just speeds up restarts.
+    allow_reuse_address = os.name != "nt"
+    daemon_threads = True
 
 
 if __name__ == "__main__":

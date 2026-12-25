@@ -1,0 +1,11 @@
+# Never upload local secrets or dev-only files to Vercel.
+.env
+server.py
+start.bat
+README.md
+.git
+.gitignore
+.vercelignore
+__pycache__/
+*.pyc
+*.log

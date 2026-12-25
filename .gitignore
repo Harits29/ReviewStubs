@@ -9,6 +9,9 @@ server.log
 __pycache__/
 *.pyc
 
+# Vercel CLI project link
+.vercel
+
 # OS junk
 Thumbs.db
 .DS_Store
