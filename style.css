@@ -509,6 +509,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 }
 .btn:hover { background:transparent; color:var(--paper); }
 .btn:active { background:var(--press-bg); color:var(--ink); }
+.btn:disabled, .btn:disabled:hover { opacity:.45; cursor:wait; background:var(--paper); color:var(--ink); border-color:var(--paper); }
 .btn.primary::after { content:"\2193"; margin-left:9px; }
 .btn.primary:disabled, .btn.primary:disabled:hover {
     opacity:.45; cursor:wait; background:var(--paper); color:var(--ink); border-color:var(--paper);
@@ -1333,7 +1334,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 }
 .tpl-classic.is-continued .sc-review-zone { padding:110px; }
 
-/* ---------- multi-card preview: 3D coverflow carousel (mobile + desktop) ---------- */
+/* ---------- multi-card preview: stacked-deck carousel (mobile + desktop) ---------- */
 /* mobile/portrait base: stage scrolls sideways and the stack is a left-origin row
    (applies to single cards too so mobile layout stays identical) */
 @media (max-width:920px) {

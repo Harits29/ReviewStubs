@@ -159,7 +159,11 @@ const stackBgs = () => [...$("storyStack").querySelectorAll(".sc-bg")];
 async function applyDuotone(url, seq) {
   if (!url) return;
   const strength = Math.max(0, Math.min(100, state.duotone)) / 100;
-  if (strength <= 0) return; // 0% = untouched original backdrop
+  if (strength <= 0) {
+    // 0% = untouched original backdrop; clear any inline grayscale fallback from an earlier render
+    stackBgs().forEach(bg => { bg.style.filter = ""; });
+    return;
+  }
   const key = [url, state.bg, state.accent, strength].join("|");
   let data = duoOutCache.get(key);
   if (!data) {
@@ -178,7 +182,8 @@ async function applyDuotone(url, seq) {
     if (duoOutCache.size > 24) duoOutCache.delete(duoOutCache.keys().next().value);
   }
   if (seq !== renderSeq) return;
-  stackBgs().forEach(bg => { bg.style.backgroundImage = 'url("' + data + '")'; });
+  // clear any inline grayscale fallback so a recovered backdrop is not double-filtered
+  stackBgs().forEach(bg => { bg.style.backgroundImage = 'url("' + data + '")'; bg.style.filter = ""; });
 }
 
 /* ---------- review pagination: fixed font size, overflow spills onto a new card ---------- */
@@ -639,29 +644,58 @@ function render() {
 }
 // preview only: the real cards stay 1080x1920; the stack is visually shrunk to fit the stage
 let previewScale = 1;
-let carouselPitch = 0, carouselSnapTimer = 0, carouselTouchActive = false;
+let carouselPitch = 0, carouselSlot = 1144, carouselSnapTimer = 0, carouselTouchActive = false;
 let carouselActive = -1, carouselTotal = -1, carouselRaf = 0;
 let carouselSnapRaf = 0; // rAF id while the snap tween is running
 let carouselSnapPos = 0; // visual scroll position (px) of the running snap tween
 let carouselSnapTarget = 0; // card index the running snap tween is heading to
 const CAROUSEL_CARD_FRACTION = 0.72; // active card width as a share of the stage, leaves room for neighbours
-// Cards further than this from the active slot keep one fixed pose: no per-frame
-// style writes and no will-change layer for off-screen cards (big mobile win).
-const CAROUSEL_NEAR = 2.6;
+// Stacked-deck pose (all in unscaled card px): the next/previous card sits just
+// behind the active card, shifted sideways and slightly down, so it peeks out
+// from behind the active card. Cards two or more slots away are hidden.
+const CAROUSEL_NEAR = 2;
+// Share of the behind card that shows past the active card. The translate needed
+// for that share is computed per layout so it can be capped to the stage margin
+// on narrow screens instead of letting the peek get cut off by the viewport.
+const CAROUSEL_PEEK_OUT = 0.25;
+const CAROUSEL_PEEK_Y = 28, CAROUSEL_PEEK_SCALE = 0.9;
+const CAROUSEL_PEEK_INSET = (1 - CAROUSEL_PEEK_SCALE) * 540;
+let carouselPeekX = CAROUSEL_PEEK_INSET + CAROUSEL_PEEK_SCALE * 1080 * CAROUSEL_PEEK_OUT;
+const CAROUSEL_DEEP_X = 46, CAROUSEL_DEEP_Y = 14, CAROUSEL_DEEP_SCALE = 0.04;
 
-// 3D coverflow pose for one card, offset measured in cards from the active one
+// Deck pose for one card, offset measured in cards from the active one.
+// The card's native row slot is cancelled out first, so each card is placed
+// relative to the active slot instead of sitting side by side with it.
 function applyCarouselTransform(card, offset) {
-  const near = Math.abs(offset) < CAROUSEL_NEAR;
-  const c = Math.max(-2.4, Math.min(2.4, offset));
-  const a = Math.abs(c);
-  const sc = 1 - Math.min(a, 2) * 0.075;
-  const tz = -Math.min(a, 2.5) * 170;
-  const tx = -c * 70;
-  const ry = c * 30;
-  const transform = "perspective(2200px) translateX(" + tx.toFixed(2) + "px) translateZ("
-    + tz.toFixed(2) + "px) rotateY(" + ry.toFixed(2) + "deg) scale(" + sc.toFixed(4) + ")";
-  const opacity = String(Math.max(0, Math.min(1, 1 - a * 0.33)));
-  const zIndex = String(100 - Math.round(a * 20));
+  const a = Math.abs(offset);
+  const sign = offset < 0 ? -1 : 1;
+  const near = a < CAROUSEL_NEAR;
+  let x, y, sc, opacityNum, z;
+  if (!near) {
+    x = carouselPeekX - CAROUSEL_DEEP_X;
+    y = CAROUSEL_PEEK_Y - CAROUSEL_DEEP_Y;
+    sc = CAROUSEL_PEEK_SCALE - CAROUSEL_DEEP_SCALE;
+    opacityNum = 0;
+    z = 60;
+  } else if (a <= 1) {
+    x = carouselPeekX * a;
+    y = CAROUSEL_PEEK_Y * a;
+    sc = 1 - (1 - CAROUSEL_PEEK_SCALE) * a;
+    opacityNum = 1;
+    z = 100 - Math.round(a * 20);
+  } else {
+    const k = a - 1;
+    // cards past the immediate neighbour tuck deeper behind and fade out
+    x = carouselPeekX - CAROUSEL_DEEP_X * k;
+    y = CAROUSEL_PEEK_Y - CAROUSEL_DEEP_Y * k;
+    sc = CAROUSEL_PEEK_SCALE - CAROUSEL_DEEP_SCALE * k;
+    opacityNum = 1 - k * k * (3 - 2 * k); // smooth fade as the third card tucks away
+    z = 60;
+  }
+  const tx = -offset * carouselSlot + sign * x;
+  const transform = "translate3d(" + tx.toFixed(2) + "px," + y.toFixed(2) + "px,0) scale(" + sc.toFixed(4) + ")";
+  const opacity = String(Math.max(0, Math.min(1, opacityNum)));
+  const zIndex = String(z);
   const pointerEvents = a > 1.5 ? "none" : "";
   const willChange = near ? "transform, opacity" : "";
   // cached on the element so scroll frames only touch properties that changed
@@ -748,8 +782,8 @@ function updateCarouselFromScroll(force) {
   }
 }
 // Snap animation. Native smooth scroll and writing scrollLeft every frame both
-// force main-thread scroll commits on iOS Safari, which stutters the coverflow
-// pose ("tick tick" from skewed to straight). Instead the tween never touches
+// force main-thread scroll commits on iOS Safari, which stutters the deck
+// pose. Instead the tween never touches
 // scrollLeft while animating: it shifts the stack with a transform (compositor
 // only) and poses the cards in the same rAF, then writes the real scroll offset
 // once on the final frame together with dropping the shift, so nothing jumps.
@@ -874,7 +908,7 @@ function applyPreviewScale() {
   const mobile = window.matchMedia("(max-width: 920px)").matches;
   const cards = stack.children.length;
   const gap = parseFloat(getComputedStyle(stack).columnGap) || 0;
-  // multi-card previews are a 3D coverflow carousel on every viewport (mobile and desktop)
+  // multi-card previews are a stacked-deck carousel on every viewport (mobile and desktop)
   const carousel = cards > 1;
   // remember which card is being viewed so a rescale (sheet open, window resize) keeps it in view
   let page = 0;
@@ -902,13 +936,17 @@ function applyPreviewScale() {
     stage.classList.add("is-carousel");
     // symmetric side padding so every card can sit centred in the stage when active
     const sidePad = Math.max(0, (stage.clientWidth - padX - 1080 * scale) / 2);
+    // CAROUSEL_PEEK_OUT (25%) of the behind card, capped to the room between the active card and the stage edge
+    const wantedPeek = CAROUSEL_PEEK_SCALE * 1080 * CAROUSEL_PEEK_OUT;
+    carouselPeekX = CAROUSEL_PEEK_INSET + Math.min(wantedPeek, sidePad / scale);
     const padUnscaled = sidePad / scale;
     stack.style.paddingLeft = padUnscaled + "px";
     stack.style.paddingRight = padUnscaled + "px";
     // the stack is a row now (one card tall), so re-measure the wrap height after switching layout
     wrap.style.height = Math.ceil(stack.offsetHeight * scale + extra) + "px";
     wrap.style.width = Math.ceil(stack.offsetWidth * scale) + "px";
-    carouselPitch = (1080 + gap) * scale;
+    carouselSlot = 1080 + gap;
+    carouselPitch = carouselSlot * scale;
     page = Math.max(0, Math.min(cards - 1, page));
     stage.scrollLeft = Math.round(page * carouselPitch);
     updateCarouselFromScroll(true);
@@ -1485,8 +1523,15 @@ $("bgPosBtn")?.addEventListener("click", () => {
   if (!panel.hidden) syncBgPosUI();
 });
 $("resetStyle").addEventListener("click", () => { applyDefaults(); render(); });
+// Typing triggers a full paginate+render; coalesce bursts (fast typing, paste) into one
+// render per frame so long reviews never queue up a backlog of layout work.
+let inputRenderRaf = 0;
+function queueInputRender() {
+  if (inputRenderRaf) return;
+  inputRenderRaf = requestAnimationFrame(() => { inputRenderRaf = 0; render(); });
+}
 ["movieTitle","reviewText","rating","posterUrl","username","backdropUrl","director","origin","year","castList"].forEach(id => {
-  const el = $(id); if (el) el.addEventListener("input", render);
+  const el = $(id); if (el) el.addEventListener("input", queueInputRender);
 });
 
 const LB_RESERVED = ["film","films","review","reviews","lists","list","members","activity","journal","diary","profile","search","settings","signup","login","letterboxd"];
@@ -1542,7 +1587,21 @@ function extractUsername(doc, rawTitle) {
                     || doc.querySelector('meta[property="og:url"]')?.content || "");
 }
 
+// One fetch at a time: a double click must not send duplicate upstream requests.
+let fetchBusy = false;
 async function fetchLetterboxd() {
+  if (fetchBusy) return;
+  fetchBusy = true;
+  const btn = $("fetchBtn");
+  if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); }
+  try {
+    await runLetterboxdFetch();
+  } finally {
+    fetchBusy = false;
+    if (btn) { btn.disabled = false; btn.removeAttribute("aria-busy"); }
+  }
+}
+async function runLetterboxdFetch() {
   const url = $("lbUrl").value.trim();
   const status = $("fetchStatus");
   if (!url) { status.textContent = "Paste a Letterboxd review link first."; status.className = "status err"; return; }
@@ -2040,9 +2099,11 @@ async function fetchTMDB(forcedTitle) {
   try {
     // v=2 busts browser + Vercel edge caches from the old (English-only) backdrop list
     const res = await fetch("/api/tmdb?title=" + encodeURIComponent(title) + "&v=2");
-    if (res.status === 404) { status.textContent = "No TMDB match found."; status.className = "status err"; return; }
-    if (res.status === 429) { status.textContent = "Too many requests - wait a moment and try again."; status.className = "status err"; return; }
-    if (!res.ok) { status.textContent = "TMDB lookup failed. Please try again."; status.className = "status err"; return; }
+    // The review fields are already filled by the Letterboxd step; render them even
+    // when the TMDB lookup fails so the preview never shows stale content.
+    if (res.status === 404) { status.textContent = "No TMDB match found."; status.className = "status err"; render(); return; }
+    if (res.status === 429) { status.textContent = "Too many requests - wait a moment and try again."; status.className = "status err"; render(); return; }
+    if (!res.ok) { status.textContent = "TMDB lookup failed. Please try again."; status.className = "status err"; render(); return; }
     const d = await res.json();
     // backdrop choices: TMDB images list, or the single default backdrop
     state.backdrops = (d.backdrops && d.backdrops.length) ? d.backdrops : (d.backdrop ? [d.backdrop] : []);
@@ -2061,6 +2122,7 @@ async function fetchTMDB(forcedTitle) {
   } catch (err) {
     status.textContent = "TMDB fetch failed. Please try again.";
     status.className = "status err";
+    render();
   }
 }
 /* ---------- UI theme: dark by default, light on demand. Card output is untouched. ---------- */
