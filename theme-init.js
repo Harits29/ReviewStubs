@@ -4,3 +4,6 @@ try {
     document.documentElement.dataset.theme = "light";
   }
 } catch (e) {}
+
+// Vercel Web Analytics queue stub. Kept external (not inline) so the CSP can stay script-src 'self'.
+window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };

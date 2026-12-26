@@ -5,6 +5,9 @@ Turns a Letterboxd review into an Instagram Story card (1080x1920 PNG).
 ## How it works
 
 - `index.html`, `style.css`, `app.js`, `theme-init.js`, `favicon.svg`, `robots.txt` — the static site (controls, preview, export)
+  - `theme-init.js` also holds the Vercel Web Analytics queue stub (external so CSP can stay `script-src 'self'`); the
+    `/_vercel/insights/script.js` tag in `index.html` is injected as a same-origin route once Web Analytics is enabled
+    in the Vercel dashboard
 - `vendor/html2canvas.min.js` — html2canvas 1.4.1 (MIT), served locally so there is no third-party script dependency at runtime
 - `api/proxy.py` — serverless function `GET /api/proxy?url=...`: fetches a Letterboxd page
   or a Letterboxd / TMDB image server-side (no CORS, browser User-Agent, SSRF guard, host allow-list)
