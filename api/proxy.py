@@ -14,7 +14,10 @@ Security & load:
 - successful responses carry Cache-Control so Vercel's edge network absorbs
   repeat traffic (images for a week, pages for five minutes)
 - a small in-memory per-IP rate limit blunts scripted abuse
-  (PROXY_RATE_LIMIT requests/minute, 0 disables)
+  (PROXY_RATE_LIMIT requests/minute, 0 disables); it keys on Vercel's trusted
+  client-IP headers, not the client-controlled first X-Forwarded-For entry
+- cross-site browser requests (Sec-Fetch-Site / Origin) are rejected, so other
+  pages cannot use the proxy to load images or spend its bandwidth
 - errors are generic and never leak upstream exception text
 """
 import ipaddress
@@ -85,6 +88,48 @@ def _rate_limited(ip, limit):
             return True
         entry[1] += 1
         return False
+
+
+def _client_ip(headers, fallback=""):
+    """Return the best available client IP for rate limiting.
+
+    Vercel's edge sets x-vercel-forwarded-for and x-real-ip and clients cannot
+    forge them, so those are trusted first. x-forwarded-for is only a last
+    resort, and then only its right-most entry: the proxy nearest the server
+    appends the real address there, while anything left of it is client-supplied
+    and can be rotated to dodge the per-IP limit.
+    """
+    for name in ("x-vercel-forwarded-for", "x-real-ip"):
+        value = (headers.get(name) or "").split(",")[0].strip()
+        if value:
+            return value
+    for value in reversed((headers.get("x-forwarded-for") or "").split(",")):
+        if value.strip():
+            return value.strip()
+    return fallback
+
+
+def _cross_site_request(headers):
+    """True when a browser says this request came from another site.
+
+    Both API endpoints are same-origin only. Blocking cross-site browser
+    requests stops other pages from spending our TMDB quota / proxy bandwidth
+    (or hot-linking proxied images) without needing cookies or auth. Non-browser
+    clients send neither header and stay governed by the IP rate limit.
+    """
+    if (headers.get("sec-fetch-site") or "").strip().lower() == "cross-site":
+        return True
+    origin = (headers.get("origin") or "").strip()
+    if not origin:
+        return False
+    if origin.lower() == "null":
+        return True
+    host = (headers.get("host") or "").strip().lower().rsplit(":", 1)[0].strip("[]")
+    try:
+        origin_host = (urlparse(origin).hostname or "").lower()
+    except ValueError:
+        return True
+    return not host or origin_host != host
 
 
 def validate_target(target):
@@ -247,12 +292,14 @@ def respond(query_string, client_ip=""):
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        client_ip = (
-            self.headers.get("x-forwarded-for", "").split(",")[0].strip()
-            or self.headers.get("x-real-ip", "").strip()
-            or (self.client_address[0] if self.client_address else "")
-        )
-        status, headers, body = respond(urlparse(self.path).query, client_ip)
+        if _cross_site_request(self.headers):
+            status, headers, body = _text(403, b"cross-site requests are not allowed")
+        else:
+            client_ip = _client_ip(
+                self.headers,
+                self.client_address[0] if self.client_address else "",
+            )
+            status, headers, body = respond(urlparse(self.path).query, client_ip)
         try:
             self.send_response(status)
             for key, value in headers.items():

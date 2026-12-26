@@ -26,6 +26,9 @@ jobs:
           node --check app.js
           node --check theme-init.js
 
+      - name: Run API security tests
+        run: python -m unittest discover -s tests -v
+
       - name: Validate vercel.json
         run: python -c "import json; json.load(open('vercel.json', encoding='utf-8'))"
 
