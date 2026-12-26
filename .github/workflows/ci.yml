@@ -45,6 +45,9 @@ jobs:
               path = ref.split("#", 1)[0].split("?", 1)[0]
               while path.startswith("./"):
                   path = path[2:]
+              # root-absolute paths are server routes (e.g. /_vercel/insights/script.js), not repo files
+              if path.startswith("/"):
+                  continue
               if path and not os.path.exists(path):
                   missing.append(ref)
           if missing:
