@@ -57,8 +57,14 @@ The public deployment is designed to survive a front-page spike on Vercel's free
 - **Rate limits** — per-IP, per-warm-instance fixed windows: `PROXY_RATE_LIMIT` (default 180/min)
   and `TMDB_RATE_LIMIT` (default 90/min). Exceeding a limit returns `429` with `Retry-After`;
   the UI shows a "try again" message. Set either env var to `0` to disable.
+  The IP comes from Vercel's trusted `x-vercel-forwarded-for` / `x-real-ip` headers; the
+  client-controlled first `X-Forwarded-For` entry is never used as the key.
   These are best-effort (Vercel may run several instances); Vercel's own DDoS protection and
   the caching above are the primary defense.
+- **Cross-site requests blocked** — browser requests whose `Sec-Fetch-Site` is `cross-site`, or
+  whose `Origin` does not match the `Host`, get `403`. Other sites therefore cannot spend the
+  TMDB quota, burn proxy bandwidth or hot-link proxied images. The app is cookie-less and has
+  no state-changing endpoints, so there is no CSRF surface beyond this.
 - **Input limits & sanitized errors** — titles are whitespace-normalised and capped at 200 chars;
   API errors are generic (`upstream fetch failed`, `tmdb lookup failed`) and never leak exception
   text or the API key.
@@ -67,9 +73,16 @@ The public deployment is designed to survive a front-page spike on Vercel's free
 - **Timeouts** — proxy 15 s per attempt (up to 3 quick retries when Letterboxd returns a
   Cloudflare challenge page, capped by a 20 s total budget), TMDB 10 s; functions allow up to
   30 s (`vercel.json`).
-- **Security headers** — CSP (self-hosted scripts only; Google Fonts + https images allowed),
-  `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS. The same CSP is also
-  in a `<meta>` tag so local testing matches production.
+- **Security headers** — CSP (self-hosted scripts only; Google Fonts + https images allowed;
+  `connect-src` limited to self plus the Letterboxd/boxd.it/TMDB hosts the app calls),
+  `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS,
+  `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`,
+  `X-Permitted-Cross-Domain-Policies: none`. The same CSP is also in a `<meta>` tag so local
+  testing matches production.
+- **XSS** — every dynamic value is escaped with `esc()` before it reaches `innerHTML`;
+  fetched Letterboxd HTML is parsed with `DOMParser` (inert) and only read as text; there is
+  no `eval`, no inline script and no inline event handler. `tests/test_api_security.py`
+  covers the API guards and runs in CI.
 - **`robots.txt`** disallows `/api/` so crawlers do not spend function invocations.
 
 Tuning: if you expect traffic from many users behind one NAT, raise the rate limits in Vercel's

@@ -9,7 +9,9 @@ import os
 import socketserver
 from urllib.parse import parse_qs, urlparse
 
+from api.proxy import _cross_site_request as proxy_cross_site
 from api.proxy import respond as proxy_respond
+from api.tmdb import _cross_site_request as tmdb_cross_site
 from api.tmdb import respond as tmdb_respond
 
 PORT = int(os.environ.get("PORT", "4444"))
@@ -67,9 +69,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         qs = parse_qs(parsed.query)
         # /api/* matches production; /proxy and /tmdb are kept as local aliases.
         if parsed.path in ("/api/proxy", "/proxy"):
-            self._api(proxy_respond, parsed.query)
+            self._api(proxy_respond, parsed.query, proxy_cross_site)
         elif parsed.path in ("/api/tmdb", "/tmdb"):
-            self._api(tmdb_respond, parsed.query)
+            self._api(tmdb_respond, parsed.query, tmdb_cross_site)
         elif parsed.path == "/api" or parsed.path.startswith("/api/"):
             headers = dict(SECURITY_HEADERS)
             headers["Content-Type"] = "text/plain; charset=utf-8"
@@ -78,7 +80,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         else:
             self._static(parsed.path)
 
-    def _api(self, respond, query_string):
+    def _api(self, respond, query_string, cross_site):
+        # Same-origin check first, matching the Vercel handlers in api/*.py.
+        if cross_site(self.headers):
+            headers = dict(SECURITY_HEADERS)
+            headers["Content-Type"] = "text/plain; charset=utf-8"
+            headers["Cache-Control"] = "no-store"
+            self._send(403, headers, b"cross-site requests are not allowed")
+            return
         client_ip = self.client_address[0] if self.client_address else ""
         status, headers, body = respond(query_string, client_ip)
         self._send(status, headers, body)
