@@ -154,7 +154,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 }
 .topbar-side { margin-left:auto; display:flex; flex-direction:column; align-items:flex-end; gap:7px; }
 .topbar-row { display:flex; align-items:center; gap:14px; }
-.theme-toggle {
+.theme-toggle, .topbar-btn {
     display:inline-flex; align-items:center; justify-content:center; gap:7px;
     min-height:24px; padding:4px 8px; border:1px solid var(--line-2); border-radius:0;
     background:transparent; color:var(--mute);
@@ -162,7 +162,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     letter-spacing:.1em; text-transform:uppercase; cursor:pointer;
     transition:background .15s, color .15s, border-color .15s;
 }
-.theme-toggle:hover { background:var(--paper); color:var(--ink); border-color:var(--paper); }
+.theme-toggle:hover, .topbar-btn:hover { background:var(--paper); color:var(--ink); border-color:var(--paper); }
 .theme-glyph {
     position:relative; flex:none; width:10px; height:10px; border:1px solid currentColor; border-radius:50%;
     overflow:hidden;
@@ -225,6 +225,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     border-right:1px solid var(--line);
     background:var(--ink-2);
 }
+/* desktop: wrapper is layout-transparent so panels + footer stay direct flow children of .controls */
+.controls-body { display:contents; }
 .deck-head {
     display:flex; align-items:center; justify-content:space-between; gap:10px;
     margin:0 0 24px; padding-bottom:12px;
@@ -234,11 +236,20 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 }
 .deck-head .deck-noise { color:var(--mute); letter-spacing:.3em; }
 .deck-foot {
-    display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;
+    display:flex; flex-direction:column; align-items:flex-start; gap:6px;
     margin:0; padding-top:14px; border-top:1px solid var(--line);
-    font-family:var(--ui-mono); font-size:8px; letter-spacing:.12em;
-    text-transform:uppercase; color:var(--dim);
+    font-family:var(--ui-sans); font-size:10.5px; line-height:1.55;
+    color:var(--mute);
 }
+.deck-foot a { color:inherit; text-decoration:underline; text-underline-offset:2px; }
+.deck-foot a:hover { color:var(--paper); }
+.deck-foot .attrib-logo { display:inline-flex; align-items:center; text-decoration:none; }
+.attrib-logo img { height:14px; width:auto; }
+.attrib-logo-fallback { font-family:var(--ui-mono); font-size:11px; font-weight:700; letter-spacing:.08em; color:var(--mute); }
+.attrib-logo:hover .attrib-logo-fallback { color:var(--paper); text-decoration:underline; }
+.attrib-notice, .attrib-sub { margin:0; }
+.attrib-sub { color:var(--dim); }
+.attrib-sub-short { display:none; }
 
 /* ---------- stage ---------- */
 .stage {
@@ -640,16 +651,43 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
         padding:16px 16px 20px;
         background-size:48px 48px;
     }
-    /* tools become a bottom bar: tabs + a compact sheet opening above them */
+    /* tools become a bottom bar: tabs + a compact sheet opening above them.
+       The bar is a scroll area capped at "sheet + tabs", so the attribution sitting below the
+       tab bar is only revealed by scrolling the bar down past the tabs. */
     .controls {
         order:2; flex:none; min-height:0; z-index:6;
         display:flex; flex-direction:column;
-        overflow:visible; padding:0;
+        max-height:var(--bar-cap, calc(40dvh + 56px + env(safe-area-inset-bottom, 0px)));
+        overflow-y:auto; overscroll-behavior:contain;
+        padding:0;
         border-right:0; border-top:1px solid var(--line-2);
         box-shadow:none;
         background:var(--ink-2);
     }
-    .deck-head, .deck-foot { display:none; }
+    .deck-head { display:none; }
+    /* tool sheet: the open panel, scrollable on its own (no overscroll contain, so scrolling
+       past its end chains into the bar and reveals the attribution under the tab bar) */
+    .controls-body {
+        order:1; flex:none;
+        display:none;
+        max-height:40dvh; overflow-y:auto; overscroll-behavior:auto;
+        background:var(--ink-2);
+    }
+    .controls-body.has-open { display:block; }
+    /* attribution lives below the tab bar; only present while a tool sheet is open */
+    .deck-foot {
+        display:none;
+        order:3; flex:none;
+        margin:0; padding:12px 18px 18px;
+        gap:4px;
+        border-top:1px solid var(--line);
+        background:var(--ink-2);
+        font-size:10px; line-height:1.45;
+    }
+    .controls-body.has-open ~ .deck-foot { display:flex; }
+    .deck-foot .attrib-logo img { height:12px; }
+    .attrib-sub-long { display:none; }
+    .attrib-sub-short { display:inline; }
 
     .tool-tabs {
         order:2; flex:none;
@@ -678,14 +716,13 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
         content:""; position:absolute; top:0; left:0; right:0; height:2px; background:var(--paper);
     }
 
-    .controls .panel {
-        order:1; display:none; position:relative;
+    .controls-body .panel {
+        display:none; position:relative;
         margin:0; padding:18px 18px 20px;
-        max-height:40dvh; overflow-y:auto; overscroll-behavior:contain;
         border:0; background:var(--ink-2);
     }
     .controls .panel.is-open { display:block; }
-    .controls .panel h2 {
+    .controls-body .panel h2 {
         position:sticky; top:0; z-index:3;
         margin:0 0 16px; padding:0 0 11px; height:auto;
         background:var(--ink-2);
@@ -694,6 +731,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     .topbar { flex-wrap:wrap; row-gap:8px; padding:10px 18px; min-height:58px; }
     .topbar-meta { display:none; }
     .topbar-ascii { display:none; }
+    .topbar-signal { display:none; }
     .topbar-side { margin-left:auto; }
 }
 @media (max-width:620px) {
@@ -703,9 +741,11 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     .brand-mark { grid-template-columns:repeat(2, 8px); grid-template-rows:repeat(2, 8px); width:18px; height:18px; }
     .topbar-signal { font-size:8px; gap:6px; }
     .topbar-row { gap:10px; }
-    .theme-toggle { min-height:28px; padding:5px 9px; }
-    .controls .panel { padding:16px 14px 18px; max-height:42dvh; }
-    .controls .panel h2 { margin:0 0 15px; font-size:15px; gap:9px; }
+    .theme-toggle, .topbar-btn { min-height:28px; padding:5px 9px; }
+    .controls-body { max-height:42dvh; }
+    .controls-body .panel { padding:16px 14px 18px; }
+    .controls-body .panel h2 { margin:0 0 15px; font-size:15px; gap:9px; }
+    .deck-foot { padding:10px 14px 16px; }
     .panel h2 .h-num { width:25px; height:20px; font-size:8px; }
     .panel h2 .h-glyph { font-size:7.5px; }
     .tool-tab { height:54px; gap:4px; }
@@ -1474,3 +1514,51 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
     .preview-nav--prev { left:calc(50% - 62px); }
     .preview-nav--next { right:calc(50% - 62px); }
 }
+
+/* ---------- credits & attribution dialog ---------- */
+.credits-dialog {
+    width:min(440px, calc(100vw - 32px));
+    max-height:calc(100dvh - 32px);
+    margin:auto; padding:0;
+    border:1px solid var(--line-2); border-radius:0;
+    background:var(--ink-2); color:var(--paper);
+    font-family:var(--ui-sans); font-size:12px; line-height:1.6;
+    box-shadow:0 40px 120px rgba(0,0,0,.55), 0 0 0 1px rgba(0,0,0,.2);
+    overflow:hidden;
+}
+.credits-dialog::backdrop {
+    background:rgba(0,0,0,.62);
+    -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px);
+}
+.credits-head {
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:12px 14px 12px 16px; border-bottom:1px solid var(--line);
+    font-family:var(--ui-mono); font-size:8.5px; line-height:1;
+    letter-spacing:.13em; text-transform:uppercase; color:var(--mute);
+}
+.credits-close {
+    display:inline-flex; align-items:center; justify-content:center;
+    width:26px; height:26px; padding:0 0 2px;
+    border:1px solid var(--line-2); border-radius:0; background:transparent;
+    color:var(--paper); font-size:15px; line-height:1; cursor:pointer;
+    transition:background .15s, color .15s, border-color .15s;
+}
+.credits-close:hover { background:var(--paper); color:var(--ink); border-color:var(--paper); }
+.credits-body {
+    display:flex; flex-direction:column; align-items:flex-start; gap:11px;
+    padding:16px; overflow-y:auto; max-height:calc(100dvh - 100px);
+    color:var(--mute);
+}
+.credits-body a { color:var(--paper); text-decoration:underline; text-underline-offset:2px; }
+.credits-body .attrib-logo { display:inline-flex; align-items:center; text-decoration:none; }
+.credits-body .attrib-logo img { height:16px; width:auto; }
+.credits-body .attrib-notice { margin:0; color:var(--paper); font-size:13px; }
+.credits-body .attrib-sub { margin:0; color:var(--mute); }
+.credits-links {
+    display:flex; flex-wrap:wrap; gap:6px 16px;
+    margin:2px 0 0; padding:10px 0 0; width:100%;
+    list-style:none; border-top:1px solid var(--line);
+    font-family:var(--ui-mono); font-size:9px; letter-spacing:.08em; text-transform:uppercase;
+}
+.credits-links a { color:var(--mute); }
+.credits-links a:hover { color:var(--paper); }

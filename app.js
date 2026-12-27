@@ -1349,12 +1349,31 @@ document.querySelectorAll(".tpl").forEach(btn => {
 const TOOL_PANELS = { input: "panelInput", template: "panelTemplate", style: "panelStyle", export: "panelExport" };
 const mobileToolMq = window.matchMedia("(max-width: 920px)");
 let activeTool = "";
+// Cap the mobile bar at exactly sheet + tab bar height: the attribution footer sits below the
+// tab bar in the same scroll area, so it stays hidden until the bar itself is scrolled.
+function fitMobileBar() {
+  const bar = document.querySelector(".controls");
+  const sheet = $("controlsBody");
+  const tabs = bar && bar.querySelector(".tool-tabs");
+  if (!bar || !sheet || !tabs) return;
+  if (mobileToolMq.matches && activeTool && sheet.offsetHeight) {
+    bar.style.setProperty("--bar-cap", (sheet.offsetHeight + tabs.offsetHeight) + "px");
+  } else {
+    bar.style.removeProperty("--bar-cap");
+  }
+}
 function setActiveTool(name) {
   // tapping the active tab again closes its sheet, leaving the card full-view
   activeTool = (name && name === activeTool) ? "" : (name || "");
   document.querySelectorAll(".controls .panel").forEach(p => {
     p.classList.toggle("is-open", !!activeTool && p.id === TOOL_PANELS[activeTool]);
   });
+  // mobile: keep the sheet in the flow only while a tool is open; the attribution below the
+  // tab bar only renders with an open sheet, so reset the bar scroll on every tab change
+  $("controlsBody")?.classList.toggle("has-open", !!activeTool);
+  const bar = document.querySelector(".controls");
+  if (bar) bar.scrollTop = 0;
+  fitMobileBar();
   document.querySelectorAll(".tool-tab").forEach(b => {
     const on = b.dataset.tool === activeTool;
     b.classList.toggle("active", on);
@@ -1367,6 +1386,8 @@ document.querySelectorAll(".tool-tab").forEach(b => {
     setActiveTool(b.dataset.tool);
     const panel = activeTool && $(TOOL_PANELS[activeTool]);
     if (panel) panel.scrollTop = 0;
+    const sheet = $("controlsBody");
+    if (sheet) sheet.scrollTop = 0;
   });
 });
 document.addEventListener("keydown", e => {
@@ -1375,7 +1396,13 @@ document.addEventListener("keydown", e => {
   if (!$("colorPopover").hidden) return; // let the color picker close first
   setActiveTool("");
 });
-if (mobileToolMq.addEventListener) mobileToolMq.addEventListener("change", queuePreviewScale);
+if (mobileToolMq.addEventListener) mobileToolMq.addEventListener("change", () => { queuePreviewScale(); fitMobileBar(); });
+// panel content can change height while open (details toggles, status lines, downloads)
+const controlsBodyEl = $("controlsBody");
+if (controlsBodyEl && typeof ResizeObserver === "function") {
+  new ResizeObserver(() => fitMobileBar()).observe(controlsBodyEl);
+}
+window.addEventListener("resize", fitMobileBar);
 
 /* ---------- color fields: trigger buttons + custom retro popover picker ---------- */
 const COLOR_PALETTE = [
@@ -2505,4 +2532,24 @@ const MOVIE_QUOTES = [
     box.classList.add("is-out");
     setTimeout(() => { paint(); box.classList.remove("is-out"); }, 300);
   }, 6000);
+})();
+(() => {
+  // TMDB attribution logo: if the self-hosted asset is missing, fall back to a plain text link
+  document.querySelectorAll(".attrib-logo").forEach(link => {
+    const logo = link.querySelector("img");
+    const fallback = link.querySelector(".attrib-logo-fallback");
+    if (!logo || !fallback) return;
+    const fail = () => { logo.hidden = true; fallback.hidden = false; };
+    logo.addEventListener("error", fail);
+    if (logo.complete && logo.naturalWidth === 0) fail();
+  });
+})();
+(() => {
+  // credits & attribution dialog (topbar "Credits" button, all viewports)
+  const dlg = $("creditsDialog"), btn = $("creditsBtn");
+  if (!dlg || !btn || typeof dlg.showModal !== "function") return;
+  btn.addEventListener("click", () => { if (!dlg.open) dlg.showModal(); });
+  $("creditsClose")?.addEventListener("click", () => dlg.close());
+  // click on the backdrop (the dialog element itself, outside the inner content) closes it
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
 })();
