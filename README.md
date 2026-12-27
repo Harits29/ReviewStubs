@@ -39,6 +39,17 @@ Create a `.env` file next to `server.py` (git-ignored — never commit it):
 
 Get a free key at https://www.themoviedb.org/settings/api.
 
+## Attribution
+
+TMDB's API terms require the notice "This product uses the TMDB API but is not endorsed or
+certified by TMDB." in an About/Credits section, plus an unmodified TMDB logo. Both live in the
+footer at the bottom of the control deck (`index.html`, `.deck-foot`): visible on desktop when the
+panel is scrolled down, and on mobile below the bottom tab bar, inside the tool bar's own scroll
+area: open a tab, then scroll the bar down past the tabs to reveal it. `assets/tmdb-logo.svg` is the
+official `blue_short` logo from https://www.themoviedb.org/about/logos-attribution — do not edit
+or recolor it. The footer also credits Letterboxd review content and states there is no
+affiliation with Letterboxd.
+
 ## Load, caching & abuse protection
 
 The public deployment is designed to survive a front-page spike on Vercel's free Hobby plan:

@@ -43,6 +43,7 @@
       <div class="topbar-signal" aria-hidden="true">
         <i class="led"></i><span>ONLINE</span><span class="clock" id="uiClock">--:--:--</span>
       </div>
+      <button type="button" class="topbar-btn" id="creditsBtn" aria-haspopup="dialog" aria-controls="creditsDialog" aria-label="Credits and attribution" title="Credits and attribution">Credits</button>
       <button type="button" class="theme-toggle" id="themeToggle" aria-label="Switch to light mode" title="Switch to light mode">
         <i class="theme-glyph" aria-hidden="true"></i><span class="theme-text" id="themeToggleText">Light</span>
       </button>
@@ -72,6 +73,9 @@
       <button type="button" class="tool-tab tool-tab--export" data-tool="export" aria-expanded="false" aria-controls="panelExport"><span class="tt-num">04</span><span class="tt-label">Export</span></button>
     </nav>
 
+    <!-- desktop: display:contents (panels + attribution flow straight into the deck column);
+         mobile: one scrollable sheet holding the open panel and the attribution below it -->
+    <div class="controls-body" id="controlsBody">
     <section class="panel panel--input" id="panelInput">
       <h2><span class="h-num">01</span><span class="h-label">Review</span><span class="h-glyph" aria-hidden="true">Input / Link</span></h2>
       <label class="field"><span>Letterboxd review link</span>
@@ -229,11 +233,19 @@
         <div class="card-downloads-list" id="cardDownloadsList"></div>
       </div>
     </section>
-
-    <div class="deck-foot" aria-hidden="true">
-      <span>MU-TH-UR 6000 / INTERFACE 09</span>
-      <span>NO SIGNAL LOST</span>
     </div>
+
+    <footer class="deck-foot" id="creditsFoot" aria-label="Credits and attribution">
+      <a class="attrib-logo" href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" aria-label="TMDB — The Movie Database">
+        <img src="assets/tmdb-logo.svg" alt="TMDB" width="64" height="14" loading="lazy" decoding="async">
+        <span class="attrib-logo-fallback" hidden>TMDB</span>
+      </a>
+      <p class="attrib-notice">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+      <p class="attrib-sub">
+        <span class="attrib-sub-long">Posters, backdrops and film metadata come from <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer">TMDB</a>. Reviews, ratings and review text belong to their authors on <a href="https://letterboxd.com" target="_blank" rel="noopener noreferrer">Letterboxd</a>; ReviewStubs is not affiliated with or endorsed by Letterboxd.</span>
+        <span class="attrib-sub-short">Reviews belong to their <a href="https://letterboxd.com" target="_blank" rel="noopener noreferrer">Letterboxd</a> authors. Not affiliated with Letterboxd.</span>
+      </p>
+    </footer>
   </aside>
 
   <section class="stage">
@@ -269,6 +281,29 @@
   <button type="button" class="preview-nav preview-nav--prev" id="previewPrev" aria-label="Previous card" title="Previous card (&#8592;)">&lsaquo;</button>
   <button type="button" class="preview-nav preview-nav--next" id="previewNext" aria-label="Next card" title="Next card (&#8594;)">&rsaquo;</button>
 </div>
+
+<!-- credits & attribution: opened from the topbar "Credits" button on every viewport -->
+<dialog class="credits-dialog" id="creditsDialog" aria-labelledby="creditsTitle">
+  <div class="credits-head">
+    <span id="creditsTitle">Credits &amp; attribution</span>
+    <button type="button" class="credits-close" id="creditsClose" aria-label="Close credits" title="Close (Esc)">&times;</button>
+  </div>
+  <div class="credits-body">
+    <a class="attrib-logo" href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" aria-label="TMDB — The Movie Database">
+      <img src="assets/tmdb-logo.svg" alt="TMDB" width="88" height="19" loading="lazy" decoding="async">
+      <span class="attrib-logo-fallback" hidden>TMDB</span>
+    </a>
+    <p class="attrib-notice">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+    <p class="attrib-sub">
+      <span class="attrib-sub-long">Posters, backdrops and film metadata come from <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer">TMDB</a>. Reviews, ratings and review text belong to their authors on <a href="https://letterboxd.com" target="_blank" rel="noopener noreferrer">Letterboxd</a>; ReviewStubs is not affiliated with or endorsed by Letterboxd.</span>
+      <span class="attrib-sub-short">Reviews belong to their <a href="https://letterboxd.com" target="_blank" rel="noopener noreferrer">Letterboxd</a> authors. Not affiliated with Letterboxd.</span>
+    </p>
+    <ul class="credits-links">
+      <li><a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer">themoviedb.org</a></li>
+      <li><a href="https://letterboxd.com" target="_blank" rel="noopener noreferrer">letterboxd.com</a></li>
+    </ul>
+  </div>
+</dialog>
 
 <!-- custom color picker popover -->
 <div class="color-popover" id="colorPopover" hidden role="dialog" aria-modal="false" aria-label="Color picker">
