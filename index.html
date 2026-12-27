@@ -242,6 +242,11 @@
     </div>
   </section>
 
+  <button type="button" class="preview-fab" id="previewBtn" aria-haspopup="dialog" aria-controls="previewOverlay" title="Preview card">
+    <svg class="preview-fab-icon" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M7 1h4v4M5 11H1V7M11 1 7 5M1 11l4-4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+    <span>Preview</span>
+  </button>
+
   <div class="stage-rails" aria-hidden="true">
     <span>Nostromo // MU-TH-UR 6000 // Visual display 09 // Story transmission //</span>
     <span>Frame 9:16 // 1080 &times; 1920 // Output ready // No signal lost //</span>
@@ -252,6 +257,17 @@
 <div class="carousel-hud" id="carouselHud" hidden>
   <span id="carouselCount">1 / 1</span>
   <div class="carousel-dots" id="carouselDots" role="group" aria-label="Story cards"></div>
+</div>
+
+<!-- enlarged card preview: floating button opens this overlay (card clone is scaled to fit) -->
+<div class="preview-overlay" id="previewOverlay" hidden role="dialog" aria-modal="true" aria-label="Card preview">
+  <div class="preview-bar"><span class="preview-title">Preview</span><span class="preview-count" id="previewCount">1 / 1</span></div>
+  <button type="button" class="preview-close" id="previewClose" aria-label="Close preview" title="Close preview (Esc)"><span>Close</span><span class="preview-close-x" aria-hidden="true">&times;</span></button>
+  <div class="preview-stage" id="previewStage">
+    <div class="preview-card-wrap" id="previewCardWrap"></div>
+  </div>
+  <button type="button" class="preview-nav preview-nav--prev" id="previewPrev" aria-label="Previous card" title="Previous card (&#8592;)">&lsaquo;</button>
+  <button type="button" class="preview-nav preview-nav--next" id="previewNext" aria-label="Next card" title="Next card (&#8594;)">&rsaquo;</button>
 </div>
 
 <!-- custom color picker popover -->
