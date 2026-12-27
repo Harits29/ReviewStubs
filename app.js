@@ -15,6 +15,7 @@ const state = {
   bgX: 50,      // backdrop crop position, percentage 0-100
   bgY: 30,      // (cinematic's default is center 30%)
   bgZoom: 1,    // backdrop zoom factor, 1 = cover (100%)
+  showFooter: true, // "Letterboxd // username" footer on every card, toggled in the Template tab
   defaults: {
     cinematic: { font:"'EB Garamond', serif",   accent:"#b794f6", bg:"#1c1233", text:"#f3ecff", duotone:100, blur:0 },  // Violet Dusk
     editorial: { font:"'EB Garamond', serif",    accent:"#ffffff", bg:"#0b0b0b", text:"#e8e8e8", duotone:100, blur:0 },  // Mono Ink
@@ -65,10 +66,9 @@ function getData() {
     cast: ($("castList").value.trim() ? $("castList").value.split(",").map(s=>s.trim()).filter(Boolean) : [])
   };
 }
-function footHtml(d, hideStars) {
-  const user = d.username ? esc(d.username) + " // Letterboxd" : "Letterboxd";
-  const starHtml = hideStars ? "" : '<span class="sc-stars">' + stars(d.rating) + '</span>';
-  return '<div class="sc-foot">' + starHtml + '<span>' + user + '</span></div>';
+function footHtml(d) {
+  const user = "Letterboxd" + (d.username ? " // " + esc(d.username) : "");
+  return '<div class="sc-foot"><span>' + user + '</span></div>';
 }
 
 function pickBackdrop(d) {
@@ -270,7 +270,7 @@ function cardInnerHtml(d, pageIndex, chunkHtml, isLast) {
   const posterHtml = d.poster
     ? '<img class="sc-poster" src="'+esc(d.poster)+'" crossorigin="anonymous">'
     : '<div class="sc-poster-ph">no poster</div>';
-  let top = "", zone = "", shade = "", extra = "", foot = null;
+  let top = "", zone = "", shade = "", extra = "";
   if (tpl === "cinematic") {
     // reference layout: title, then director + (country year), then star rating; review bottom
     const oy = [d.origin, d.year].filter(Boolean).join(" ");
@@ -380,8 +380,6 @@ function cardInnerHtml(d, pageIndex, chunkHtml, isLast) {
       const meta = (dirHtml || oyHtml) ? '<div class="sc-meta">' + dirHtml + oyHtml + '</div>' : '';
       const starHtml = d.rating ? '<div class="sc-stars sc-stars-top">' + stars(d.rating) + '</div>' : '';
       top = '<div class="sc-title">' + esc(d.title) + '</div>' + meta + starHtml;
-      foot = '<div class="sc-foot sc-foot-classic"><span>Letterboxd'
-           + (d.username ? ' // ' + esc(d.username) : '') + '</span></div>';
     }
     zone = (first ? '<h3>Review</h3>' : '') + chunkHtml;
   }
@@ -389,19 +387,19 @@ function cardInnerHtml(d, pageIndex, chunkHtml, isLast) {
   // the review slot empty so the footer still pins to the bottom of the card
   const hasReview = !!chunkHtml.trim();
   if (!hasReview) zone = "";
+  // footer is a direct child of the review zone so flexbox pins it to the card bottom;
+  // the Template tab toggle hides it on every template and on continuation cards
+  const foot = state.showFooter ? footHtml(d) : "";
   // continuation cards: same backdrop/duotone/frame, but the review fills the whole card
-  // from top to bottom (no 40% zone, no title/meta/footer, only review text)
+  // from top to bottom (no 40% zone, no title/meta, only review text + footer)
   if (!first) {
     return bgLayer(d) + shade
-         + '<div class="sc-review-zone"><div class="sc-review">' + zone + '</div></div>';
+         + '<div class="sc-review-zone"><div class="sc-review">' + zone + '</div>' + foot + '</div>';
   }
-  // footer is a direct child of the review zone so flexbox pins it to the card bottom
   return bgLayer(d) + shade
        + extra
        + '<div class="sc-content">' + top + '</div>'
-       + '<div class="sc-review-zone"><div class="sc-review">' + zone + '</div>'
-       + (foot !== null ? foot
-          : (tpl !== "editorial2" && tpl !== "noir" && tpl !== "poster" ? footHtml(d, tpl === "cinematic" || tpl === "editorial") : '')) + '</div>';
+       + '<div class="sc-review-zone"><div class="sc-review">' + zone + '</div>' + foot + '</div>';
 }
 const BLUR_SCALE_PER_PX = 0.012; // scale the bg up so blur never exposes soft/empty edges
 function blurScale(px) { return 1 + Math.max(0, px || 0) * BLUR_SCALE_PER_PX; }
@@ -1345,6 +1343,18 @@ document.querySelectorAll(".tpl").forEach(btn => {
     render();
   });
 });
+/* toggle the "Letterboxd // username" footer on all cards */
+function syncFooterToggle() {
+  const b = $("footerToggle");
+  if (!b) return;
+  b.setAttribute("aria-checked", state.showFooter ? "true" : "false");
+}
+$("footerToggle")?.addEventListener("click", () => {
+  state.showFooter = !state.showFooter;
+  syncFooterToggle();
+  render();
+});
+syncFooterToggle();
 /* ---------- mobile tool bar: tabs + sheet above the bar ---------- */
 const TOOL_PANELS = { input: "panelInput", template: "panelTemplate", style: "panelStyle", export: "panelExport" };
 const mobileToolMq = window.matchMedia("(max-width: 920px)");
