@@ -20,11 +20,15 @@ Security & load:
   pages cannot use the proxy to load images or spend its bandwidth
 - errors are generic and never leak upstream exception text
 """
+import html
 import ipaddress
+import json
 import os
+import re
 import socket
 import threading
 import time
+import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
@@ -201,7 +205,9 @@ def fetch_target(target, timeout=TIMEOUT):
         except Exception:
             body = b""
         ctype = (e.headers.get("Content-Type") if e.headers else None) or DEFAULT_CTYPE
-        return e.code, url, ctype, body
+        # keep the post-redirect URL so callers can see where the request actually landed
+        final = e.geturl() or url
+        return e.code, final, ctype, body
 
 
 def _is_challenge(body):
@@ -215,8 +221,147 @@ def _is_challenge(body):
             or b"cf_chl_" in head)
 
 
+# Letterboxd's numbered review permalinks (/user/film/slug/1/) get a permanent
+# Cloudflare challenge from automated clients. boxd.it share links redirect to
+# the numbered form. The unnumbered URL is NOT the same review (it is the user's
+# first review of the film), but the user's RSS feed links each entry to its
+# exact numbered permalink and includes the full review text, so a challenged
+# numbered review is recovered from there instead.
+_NUMBERED_REVIEW_PATH = re.compile(r"^/([A-Za-z0-9_-]+)/film/[^/]+/\d+/?$")
+_LB_NS = "{https://letterboxd.com}"
+
+
+def _numbered_review_user(final_url):
+    """Return the username when final_url is a numbered Letterboxd review permalink."""
+    try:
+        u = urlparse(final_url)
+    except ValueError:
+        return None
+    host = (u.hostname or "").lower().rstrip(".")
+    if host not in ("letterboxd.com", "www.letterboxd.com"):
+        return None
+    match = _NUMBERED_REVIEW_PATH.match(u.path or "")
+    return match.group(1) if match else None
+
+
+def _review_link_key(url):
+    """Normalise a Letterboxd review URL for comparing the request with RSS links."""
+    try:
+        u = urlparse(url)
+    except ValueError:
+        return None
+    host = (u.hostname or "").lower().rstrip(".")
+    if host.startswith("www."):
+        host = host[4:]
+    if host != "letterboxd.com":
+        return None
+    return (u.path or "").rstrip("/").lower()
+
+
+def _rss_review_text(description_html):
+    """Extract plain review text (paragraph breaks kept) from an RSS description."""
+    s = re.sub(r"<img\b[^>]*>", "", description_html or "", flags=re.I)
+    s = re.sub(r"</p\s*>|<br\s*/?>", "\n", s, flags=re.I)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = html.unescape(s)
+    return "\n".join(line.strip() for line in s.splitlines() if line.strip())
+
+
+def _synthetic_review_html(item, final_url, username):
+    """Build a minimal Letterboxd-shaped page the frontend's parser can read.
+
+    Only the metadata the preview needs (title, year, rating, poster, full
+    review text, author) is emitted, driven by the user's own RSS entry.
+    """
+    film = (item.findtext(_LB_NS + "filmTitle") or "").strip()
+    year = (item.findtext(_LB_NS + "filmYear") or "").strip()
+    raw_title = (item.findtext("title") or "").strip()
+    if not film and raw_title:
+        m = re.match(r"^(.*?),\s*(\d{4})", raw_title)
+        if m:
+            film = m.group(1).strip()
+            year = m.group(2)
+        else:
+            film = raw_title
+    if not film:
+        return None
+    try:
+        rating = float((item.findtext(_LB_NS + "memberRating") or "").strip())
+    except ValueError:
+        rating = 0.0
+    description = item.findtext("description") or ""
+    review = _rss_review_text(description)
+    poster_match = re.search(r'<img\b[^>]*\bsrc=["\']([^"\']+)["\']', description, re.I)
+    poster = html.unescape(poster_match.group(1)) if poster_match else ""
+
+    display_title = film + (" (" + year + ")" if year else "")
+    stars = ""
+    if rating:
+        full = max(0, min(5, int(rating)))
+        half = 1 if rating - int(rating) >= 0.5 and full < 5 else 0
+        stars = "\u2605" * full + ("\u00bd" if half else "") + "\u2606" * (5 - full - half)
+    og_title = ("A " + stars + " review of " if stars else "A review of ") + display_title
+
+    review_ld = {
+        "@context": "https://schema.org",
+        "@type": "Review",
+        "author": [{
+            "@type": "Person",
+            "name": username,
+            "sameAs": "https://letterboxd.com/" + username + "/",
+        }],
+        "reviewBody": review,
+        "itemReviewed": {
+            "@type": "Movie",
+            "name": film,
+            "dateCreated": year,
+        },
+    }
+    if rating:
+        review_ld["reviewRating"] = {"@type": "Rating", "ratingValue": rating}
+    ld_json = json.dumps(review_ld, ensure_ascii=False).replace("</", "<\\/")
+    e = lambda s: html.escape(s, quote=True)
+    return (
+        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+        "<title>Review by " + e(username) + "</title>"
+        '<meta property="og:type" content="letterboxd:review">'
+        '<meta property="og:title" content="' + e(og_title) + '">'
+        '<meta property="og:description" content="' + e(review) + '">'
+        '<meta property="og:image" content="' + e(poster) + '">'
+        '<meta property="og:url" content="' + e(final_url) + '">'
+        '<link rel="canonical" href="' + e(final_url) + '">'
+        '<meta name="author" content="' + e(username) + '">'
+        '<script type="application/ld+json">' + ld_json + "</script>"
+        "</head><body></body></html>"
+    )
+
+
+def _review_from_rss(final_url, username, timeout):
+    """Return synthetic review HTML for final_url from the user's RSS feed, or None."""
+    rss_url = "https://letterboxd.com/" + username + "/rss/"
+    status, _rss_final, _ctype, body = fetch_target(rss_url, timeout=timeout)
+    if status != 200 or not body:
+        return None
+    target_key = _review_link_key(final_url)
+    if not target_key:
+        return None
+    try:
+        root = ET.fromstring(body)
+    except ET.ParseError:
+        return None
+    for item in root.findall("./channel/item"):
+        link = item.findtext("link") or ""
+        if _review_link_key(link) == target_key:
+            return _synthetic_review_html(item, final_url, username)
+    return None
+
+
 def _fetch_with_retry(target):
     """fetch_target() with a few retries for transient Cloudflare challenges.
+
+    A challenged numbered Letterboxd review permalink (including a boxd.it
+    redirect to one) is recovered exactly from the user's RSS feed, which links
+    to the numbered permalink and carries the full review text.
 
     The whole call stays inside RETRY_BUDGET_SECONDS: each attempt's socket
     timeout is clipped to the budget still left, so a slow upstream can never
@@ -225,14 +370,28 @@ def _fetch_with_retry(target):
     attempts = len(CHALLENGE_RETRY_DELAYS) + 1
     started = time.monotonic()
     result = None
+    rss_tried = False
     for attempt in range(attempts):
         remaining = RETRY_BUDGET_SECONDS - (time.monotonic() - started)
         if attempt > 0 and remaining <= 0.2:
             break
         result = fetch_target(target, timeout=max(0.2, min(TIMEOUT, remaining or TIMEOUT)))
-        status, _final_url, _ctype, body = result
-        if (attempt < attempts - 1 and status in CHALLENGE_STATUSES
-                and _is_challenge(body)
+        status, final_url, _ctype, body = result
+        challenged = status in CHALLENGE_STATUSES and _is_challenge(body)
+        if challenged and not rss_tried:
+            username = _numbered_review_user(final_url)
+            if username:
+                rss_tried = True
+                remaining = RETRY_BUDGET_SECONDS - (time.monotonic() - started)
+                if remaining > 0.2:
+                    try:
+                        review_html = _review_from_rss(
+                            final_url, username, timeout=max(0.2, min(TIMEOUT, remaining)))
+                    except Exception:
+                        review_html = None
+                    if review_html:
+                        return 200, final_url, "text/html; charset=utf-8", review_html.encode("utf-8")
+        if (attempt < attempts - 1 and challenged
                 and RETRY_BUDGET_SECONDS - (time.monotonic() - started) > CHALLENGE_RETRY_DELAYS[attempt]):
             time.sleep(CHALLENGE_RETRY_DELAYS[attempt])
             continue

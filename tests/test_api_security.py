@@ -7,6 +7,7 @@ import pathlib
 import socket
 import unittest
 from email.message import Message
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -109,6 +110,89 @@ class ProxyTargetTests(unittest.TestCase):
             self.assertBlocked("https://letterboxd.com/film/test/")
         finally:
             socket.getaddrinfo = real
+
+
+RSS_FEED = b"""<?xml version='1.0' encoding='utf-8'?>
+<rss version="2.0" xmlns:letterboxd="https://letterboxd.com">
+<channel><title>Letterboxd - kenny</title><link>https://letterboxd.com/kenny/</link>
+<item>
+<title>Uptown Girls, 2003 - \xe2\x98\x85\xe2\x98\x85\xe2\x98\x85\xe2\x98\x85\xe2\x98\x85</title>
+<link>https://letterboxd.com/kenny/film/uptown-girls/1/</link>
+<letterboxd:filmTitle>Uptown Girls</letterboxd:filmTitle>
+<letterboxd:filmYear>2003</letterboxd:filmYear>
+<letterboxd:memberRating>5.0</letterboxd:memberRating>
+<description><![CDATA[ <p><img src="https://a.ltrbxd.com/resized/poster.jpg"/></p>
+<p>rest in peace Maysilee Donner you'd have loved Ray from uptown girls</p>
+<p>second paragraph &amp; more</p> ]]></description>
+</item>
+</channel></rss>"""
+
+
+class ReviewPermalinkTests(unittest.TestCase):
+    def test_numbered_review_user_parsing(self):
+        self.assertEqual(
+            proxy._numbered_review_user("https://letterboxd.com/kenny/film/uptown-girls/1/"),
+            "kenny",
+        )
+        self.assertEqual(
+            proxy._numbered_review_user("https://www.letterboxd.com/user/film/slug/12"),
+            "user",
+        )
+        self.assertIsNone(proxy._numbered_review_user("https://letterboxd.com/user/film/slug/"))
+        self.assertIsNone(proxy._numbered_review_user("https://letterboxd.com/film/slug/1/"))
+        self.assertIsNone(proxy._numbered_review_user("https://boxd.it/i6awTv"))
+
+    def test_challenged_numbered_review_is_recovered_exactly_from_rss(self):
+        challenge = b"<!DOCTYPE html><title>Just a moment...</title>"
+        calls = []
+
+        def fake_fetch(target, timeout=proxy.TIMEOUT):
+            calls.append(target)
+            if target == "https://boxd.it/i6awTv":
+                return 403, "https://letterboxd.com/kenny/film/uptown-girls/1/", "text/html", challenge
+            if target == "https://letterboxd.com/kenny/rss/":
+                return 200, target, "application/rss+xml", RSS_FEED
+            return 500, target, "text/html", b""
+
+        with mock.patch.object(proxy, "fetch_target", side_effect=fake_fetch), \
+             mock.patch.object(proxy.time, "sleep", lambda *_: None):
+            status, final_url, _ctype, body = proxy._fetch_with_retry("https://boxd.it/i6awTv")
+
+        self.assertEqual(status, 200)
+        self.assertEqual(final_url, "https://letterboxd.com/kenny/film/uptown-girls/1/")
+        page = body.decode("utf-8")
+        # exact numbered review text, not the older base review
+        self.assertIn("rest in peace Maysilee Donner", page)
+        self.assertIn("second paragraph &amp; more", page)
+        self.assertIn('"ratingValue": 5.0', page)
+        self.assertIn('"name": "Uptown Girls"', page)
+        self.assertIn('"name": "kenny"', page)
+        self.assertIn('content="https://a.ltrbxd.com/resized/poster.jpg"', page)
+        self.assertIn('content="letterboxd:review"', page)
+        self.assertEqual(calls, [
+            "https://boxd.it/i6awTv",
+            "https://letterboxd.com/kenny/rss/",
+        ])
+
+    def test_numbered_review_not_in_rss_stays_blocked_instead_of_wrong_review(self):
+        challenge = b"<!DOCTYPE html><title>Just a moment...</title>"
+        other_feed = RSS_FEED.replace(b"/uptown-girls/1/", b"/another-film/1/")
+
+        def fake_fetch(target, timeout=proxy.TIMEOUT):
+            if target == "https://letterboxd.com/kenny/film/uptown-girls/1/":
+                return 403, target, "text/html", challenge
+            if target == "https://letterboxd.com/kenny/rss/":
+                return 200, target, "application/rss+xml", other_feed
+            return 500, target, "text/html", b""
+
+        with mock.patch.object(proxy, "fetch_target", side_effect=fake_fetch), \
+             mock.patch.object(proxy.time, "sleep", lambda *_: None):
+            status, _final_url, _ctype, body = proxy._fetch_with_retry(
+                "https://letterboxd.com/kenny/film/uptown-girls/1/")
+
+        self.assertEqual(status, 403)
+        self.assertIn(b"Just a moment", body)
+        self.assertNotIn(b"rest in peace Maysilee Donner", body)
 
 
 class InputLimitTests(unittest.TestCase):
