@@ -25,6 +25,8 @@ const state = {
   }
 };
 let exportBusy = false, pendingRender = false, exportSettled = false;
+let previewOpen = false;
+let previewIndex = 0, previewReturnFocus = null;
 // Escapes text for HTML text nodes and attributes (quotes included, so user or
 // fetched values can never break out of an attribute).
 const esc = (s) => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
@@ -162,6 +164,7 @@ async function applyDuotone(url, seq) {
   if (strength <= 0) {
     // 0% = untouched original backdrop; clear any inline grayscale fallback from an earlier render
     stackBgs().forEach(bg => { bg.style.filter = ""; });
+    syncPreviewCard();
     return;
   }
   const key = [url, state.bg, state.accent, strength].join("|");
@@ -175,6 +178,7 @@ async function applyDuotone(url, seq) {
       stackBgs().forEach(bg => {
         bg.style.filter = "blur(var(--card-blur, 0px)) grayscale(1) contrast(1.08)";
       });
+      syncPreviewCard();
       return;
     }
     data = duotoneCanvas(img, state.bg, state.accent, strength).toDataURL("image/jpeg", 0.9);
@@ -184,6 +188,7 @@ async function applyDuotone(url, seq) {
   if (seq !== renderSeq) return;
   // clear any inline grayscale fallback so a recovered backdrop is not double-filtered
   stackBgs().forEach(bg => { bg.style.backgroundImage = 'url("' + data + '")'; bg.style.filter = ""; });
+  syncPreviewCard();
 }
 
 /* ---------- review pagination: fixed font size, overflow spills onto a new card ---------- */
@@ -420,7 +425,7 @@ function styleCardVars(el) {
 function applyBlurVars() {
   const blur = Math.max(0, state.blur || 0);
   const px = blur + "px", scale = blurScale(blur).toFixed(3);
-  document.querySelectorAll("#storyStack .story-inner, #measureInner").forEach(el => {
+  document.querySelectorAll("#storyStack .story-inner, #measureInner, #previewCardWrap .story-inner").forEach(el => {
     el.style.setProperty("--card-blur", px);
     el.style.setProperty("--card-blur-scale", scale);
   });
@@ -428,7 +433,7 @@ function applyBlurVars() {
 // Same for the backdrop crop position: it never changes text layout, so update live.
 function applyBgPosVars() {
   const x = state.bgX + "%", y = state.bgY + "%", z = state.bgZoom || 1;
-  document.querySelectorAll("#storyStack .story-inner, #measureInner").forEach(el => {
+  document.querySelectorAll("#storyStack .story-inner, #measureInner, #previewCardWrap .story-inner").forEach(el => {
     el.style.setProperty("--card-bg-x", x);
     el.style.setProperty("--card-bg-y", y);
     el.style.setProperty("--card-bg-zoom", z);
@@ -641,6 +646,7 @@ function render() {
   updateBackdropUI();
   updatePosterUI();
   applyDuotone(pickBackdrop(d), seq);
+  syncPreviewCard();
 }
 // preview only: the real cards stay 1080x1920; the stack is visually shrunk to fit the stage
 let previewScale = 1;
@@ -1089,6 +1095,7 @@ function queuePreviewScale() {
     previewRaf = 0;
     if (exportBusy) { previewDeferred = true; return; }
     applyPreviewScale();
+    if (previewOpen) fitPreviewCard();
   });
 }
 window.addEventListener("resize", queuePreviewScale);
@@ -1193,12 +1200,141 @@ $("storyStack").addEventListener("wheel", (e) => {
   stepBackdrop(e.deltaY > 0 ? 1 : -1);
 }, { passive: false });
 document.addEventListener("keydown", (e) => {
+  if (previewOpen) return; // preview overlay owns arrow keys while open
   if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
   if (!state.backdrops.length) return;
   const t = e.target;
   if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
   e.preventDefault();
   stepBackdrop(e.key === "ArrowRight" ? 1 : -1);
+});
+/* ---------- enlarged card preview (lightbox) ---------- */
+function previewCards() {
+  const stack = $("storyStack");
+  return stack ? [...stack.querySelectorAll(".story")] : [];
+}
+function activePreviewIndex(total) {
+  const stack = $("storyStack");
+  const stage = stack && stack.parentElement && stack.parentElement.parentElement;
+  if (total > 1 && stack && stack.classList.contains("is-carousel") && stage && carouselPitch) {
+    const idx = carouselSnapRaf ? carouselSnapTarget : Math.round(stage.scrollLeft / carouselPitch);
+    return Math.max(0, Math.min(total - 1, idx));
+  }
+  return 0;
+}
+// Scale the cloned 1080x1920 card up to fill the overlay viewport (bigger than the stage preview).
+function fitPreviewCard() {
+  const stage = $("previewStage"), wrap = $("previewCardWrap");
+  if (!stage || !wrap) return;
+  const card = wrap.firstElementChild;
+  if (!card) return;
+  const rect = stage.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  const scale = Math.max(0.1, Math.min(rect.width / 1080, rect.height / 1920));
+  card.style.transform = "scale(" + scale + ")";
+  wrap.style.width = Math.ceil(1080 * scale) + "px";
+  wrap.style.height = Math.ceil(1920 * scale) + "px";
+}
+// Rebuild the clone from the active source card (also used when render/duotone updates the card).
+function buildPreviewCard() {
+  const cards = previewCards();
+  const total = cards.length;
+  const wrap = $("previewCardWrap");
+  if (!wrap) return;
+  if (!total) { closePreview(); return; }
+  previewIndex = ((previewIndex % total) + total) % total;
+  const source = cards[previewIndex];
+  const clone = source.cloneNode(true);
+  clone.removeAttribute("id");
+  clone.querySelectorAll("[id]").forEach(n => n.removeAttribute("id"));
+  // drop any carousel pose left inline on the source; the preview only applies its own fit scale
+  clone.style.transform = "";
+  clone.style.opacity = "";
+  clone.style.zIndex = "";
+  clone.style.pointerEvents = "";
+  clone.style.willChange = "";
+  wrap.replaceChildren(clone);
+  const count = $("previewCount");
+  if (count) count.textContent = (previewIndex + 1) + " / " + total;
+  const multi = total > 1;
+  ["previewPrev", "previewNext"].forEach(id => { const b = $(id); if (b) b.hidden = !multi; });
+  fitPreviewCard();
+}
+function syncPreviewCard() {
+  if (previewOpen) buildPreviewCard();
+}
+function openPreview() {
+  if (previewOpen) return;
+  const total = previewCards().length;
+  if (!total) return;
+  previewOpen = true;
+  previewIndex = activePreviewIndex(total);
+  previewReturnFocus = document.activeElement;
+  $("previewOverlay").hidden = false;
+  buildPreviewCard();
+  const closeBtn = $("previewClose");
+  if (closeBtn) closeBtn.focus();
+}
+function closePreview() {
+  if (!previewOpen) return;
+  previewOpen = false;
+  $("previewOverlay").hidden = true;
+  const wrap = $("previewCardWrap");
+  if (wrap) wrap.replaceChildren();
+  if (previewReturnFocus && typeof previewReturnFocus.focus === "function") previewReturnFocus.focus();
+  previewReturnFocus = null;
+}
+function stepPreview(dir) {
+  const total = previewCards().length;
+  if (total <= 1) return;
+  previewIndex = (previewIndex + dir + total) % total;
+  buildPreviewCard();
+}
+$("previewBtn")?.addEventListener("click", openPreview);
+$("previewClose")?.addEventListener("click", closePreview);
+$("previewPrev")?.addEventListener("click", () => stepPreview(-1));
+$("previewNext")?.addEventListener("click", () => stepPreview(1));
+// click on the dimmed backdrop (outside the enlarged card) closes the preview
+$("previewOverlay")?.addEventListener("click", (e) => {
+  if (e.target === $("previewOverlay") || e.target === $("previewStage")) closePreview();
+});
+// swipe left/right on touch screens to move between cards while previewing
+(() => {
+  const stage = $("previewStage");
+  if (!stage) return;
+  let sx = 0, sy = 0, tracking = false;
+  stage.addEventListener("touchstart", (e) => {
+    if (!previewOpen || e.touches.length !== 1) { tracking = false; return; }
+    tracking = true;
+    sx = e.touches[0].clientX;
+    sy = e.touches[0].clientY;
+  }, { passive: true });
+  stage.addEventListener("touchend", (e) => {
+    if (!tracking || !previewOpen) return;
+    tracking = false;
+    const t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy)) return;
+    stepPreview(dx < 0 ? 1 : -1);
+  }, { passive: true });
+})();
+document.addEventListener("keydown", (e) => {
+  if (!previewOpen) return;
+  if (e.key === "Escape") { e.preventDefault(); closePreview(); return; }
+  const total = previewCards().length;
+  if (e.key === "ArrowLeft" && total > 1) { e.preventDefault(); stepPreview(-1); return; }
+  if (e.key === "ArrowRight" && total > 1) { e.preventDefault(); stepPreview(1); return; }
+  if (e.key === "Tab") {
+    // keep keyboard focus inside the open preview dialog
+    const overlay = $("previewOverlay");
+    const focusables = [...overlay.querySelectorAll("button")].filter(b => !b.hidden && !b.disabled);
+    if (!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    else if (!overlay.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  }
 });
 document.querySelectorAll(".tpl").forEach(btn => {
   btn.addEventListener("click", () => {
@@ -1234,6 +1370,7 @@ document.querySelectorAll(".tool-tab").forEach(b => {
   });
 });
 document.addEventListener("keydown", e => {
+  if (previewOpen) return; // let the preview overlay close first
   if (e.key !== "Escape" || !activeTool || !mobileToolMq.matches) return;
   if (!$("colorPopover").hidden) return; // let the color picker close first
   setActiveTool("");
