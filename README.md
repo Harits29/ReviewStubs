@@ -11,8 +11,8 @@ Turns a Letterboxd review into an Instagram Story card (1080x1920 PNG).
 - `vendor/html2canvas.min.js` — html2canvas 1.4.1 (MIT), served locally so there is no third-party script dependency at runtime
 - `api/proxy.py` — serverless function `GET /api/proxy?url=...`: fetches a Letterboxd page
   or a Letterboxd / TMDB image server-side (no CORS, browser User-Agent, SSRF guard, host allow-list)
-- `api/tmdb.py` — serverless function `GET /api/tmdb?title=...`: TMDB lookup; the API key
-  stays server-side
+- `api/tmdb.py` — serverless function `GET /api/tmdb?title=...&year=...`: TMDB lookup; the
+  optional `year` narrows common titles to the reviewed film, and the API key stays server-side
 - `server.py` — local dev server: serves the static site **and the same `/api/*` endpoints**
   (it calls the same `respond()` functions as `api/proxy.py` and `api/tmdb.py`, so local == production)
 - `start.bat` — one-click local launcher (uses `py -3` or `python` from PATH)

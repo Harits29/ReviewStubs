@@ -1857,6 +1857,7 @@ async function runLetterboxdFetch() {
   }
   status.textContent = "Fetching Letterboxd..."; status.className = "status";
   let title = "";
+  let year = "";
   let html = "";
   try {
     // fetch through our same-origin proxy (the browser cannot read letterboxd.com directly: no CORS)
@@ -1935,6 +1936,11 @@ async function runLetterboxdFetch() {
     // "A ★★½ diary entry for Film (Year)", etc. (rating-only entries have no review text)
     const m = rawTitle.match(/(?:review of|diary entry for)\s+(.+)$/i);
     if (m) title = m[1].trim();
+    // og:title reliably ends with the film's release year ("... review of
+    // Resurrection (2025)"). JSON-LD's dateCreated is NOT always the release
+    // year, so it is only a fallback when og:title has no "(YYYY)".
+    const titleYear = title.match(/\((\d{4})\)\s*$/);
+    if (titleYear) year = titleYear[1];
     if (ldReview) {
       if (ldReview.reviewBody) review = String(ldReview.reviewBody).trim();
       // rating number (e.g. 4 or 3.5); 0.5 = half star
@@ -1948,9 +1954,9 @@ async function runLetterboxdFetch() {
         if (dir && dir.name) $("director").value = dir.name;
         else if (typeof dir === "string") $("director").value = dir;
       }
-      if (item.dateCreated) {
+      if (!year && item.dateCreated) {
         const y = String(item.dateCreated).match(/\d{4}/);
-        if (y) $("year").value = y[0];
+        if (y) year = y[0];
       }
     }
     // fallback: stars shown in og:title, e.g. "A ★★★★ review of ..." or "★★★★½"
@@ -1969,6 +1975,7 @@ async function runLetterboxdFetch() {
     // username comes from the fetched page itself, never from the pasted link
     const user = extractUsername(doc, rawTitle);
     if (title) $("movieTitle").value = title;
+    $("year").value = year;
     // rating-only entries have no review text: clear any text left from a previous fetch
     $("reviewText").value = review || "";
     if (poster) $("posterUrl").value = poster;
@@ -1979,9 +1986,9 @@ async function runLetterboxdFetch() {
     status.className = "status err";
     return;
   }
-  // chain into TMDB using the movie title
+  // chain into TMDB using the movie title and release year
   if (title) {
-    await fetchTMDB(title);
+    await fetchTMDB(title, year);
   } else {
     status.textContent = "Fetched OK";
     render();
@@ -2432,14 +2439,20 @@ $("shareBtn").addEventListener("click", async () => {
     finishExport();
   }
 });
-async function fetchTMDB(forcedTitle) {
+async function fetchTMDB(forcedTitle, forcedYear) {
   const status = $("fetchStatus");
   const title = (forcedTitle || $("movieTitle").value.trim());
   if (!title) { status.textContent = "Add a movie title first."; status.className = "status err"; return; }
+  // Send the release year too: a title-only search for a common name like
+  // "Resurrection" returns whichever film TMDB ranks first, not the one reviewed.
+  const rawYear = String(forcedYear != null ? forcedYear : $("year").value).trim();
+  const year = /^\d{4}$/.test(rawYear) ? rawYear : "";
   status.textContent = "Searching TMDB..."; status.className = "status";
   try {
-    // v=2 busts browser + Vercel edge caches from the old (English-only) backdrop list
-    const res = await fetch("/api/tmdb?title=" + encodeURIComponent(title) + "&v=2");
+    // v=3 busts browser + Vercel edge caches from the old title-only lookups
+    let tmdbUrl = "/api/tmdb?title=" + encodeURIComponent(title) + "&v=3";
+    if (year) tmdbUrl += "&year=" + year;
+    const res = await fetch(tmdbUrl);
     // The review fields are already filled by the Letterboxd step; render them even
     // when the TMDB lookup fails so the preview never shows stale content.
     if (res.status === 404) { status.textContent = "No TMDB match found."; status.className = "status err"; render(); return; }

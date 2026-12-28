@@ -1,7 +1,12 @@
-"""Vercel serverless function: GET /api/tmdb?title=...
+"""Vercel serverless function: GET /api/tmdb?title=...&year=...
 
 Looks up a movie on TMDB and returns poster / backdrops / director / cast.
 The API key stays server-side (TMDB_KEY environment variable). Stdlib only.
+
+Matching: a common title such as "Resurrection" returns several films, and
+TMDB's first hit is the most popular one, not necessarily the reviewed film.
+An optional 4-digit release year narrows the search, exact title/original_title
+matches always beat fuzzy ones, and the closest release year breaks ties.
 
 Load & safety:
 - successful lookups are cached in-process (24h, bounded) and at Vercel's edge
@@ -20,6 +25,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlencode, urlparse
 from urllib.request import Request, urlopen
@@ -37,7 +43,7 @@ SUCCESS_CACHE = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=60
 MISS_CACHE = "public, max-age=300, s-maxage=3600"
 _CACHE_TTL = 24 * 3600
 _CACHE_MAX = 256
-_cache = {}  # normalised title -> (expires_at, result)
+_cache = {}  # (normalised title, year) -> (expires_at, result)
 _cache_lock = threading.Lock()
 
 try:
@@ -115,36 +121,120 @@ def _get_json(url):
         return json.loads(r.read(1_500_000).decode("utf-8"))
 
 
-def lookup(title, api_key=None):
+def _norm_title(value):
+    """Casefold, strip accents and punctuation so titles compare cleanly."""
+    s = unicodedata.normalize("NFKD", str(value or ""))
+    s = "".join(ch for ch in s if not unicodedata.combining(ch))
+    s = re.sub(r"[\W_]+", " ", s.casefold())
+    return " ".join(s.split())
+
+
+def _release_year(movie):
+    m = re.match(r"(\d{4})", str(movie.get("release_date") or ""))
+    return int(m.group(1)) if m else None
+
+
+def _exact_title_matches(results, title):
+    """Results whose title or original_title equals the wanted title."""
+    target = _norm_title(title)
+    if not target:
+        return []
+    return [
+        r for r in results
+        if target in (_norm_title(r.get("title")), _norm_title(r.get("original_title")))
+    ]
+
+
+def _choose_result(results, title, year=None):
+    """Pick the best result: exact title match first, then closest release year.
+
+    Ties keep TMDB's own relevance order (the list is already sorted by it).
+    """
+    exact = _exact_title_matches(results, title)
+    pool = exact or results
+    if not pool:
+        return None
+    want = year if isinstance(year, int) else None
+
+    def rank(item):
+        index, movie = item
+        if want is not None:
+            ry = _release_year(movie)
+            dist = abs(ry - want) if ry is not None else 99
+        else:
+            dist = 0
+        return (dist, index)
+
+    return min(enumerate(pool), key=rank)[1]
+
+
+def lookup(title, year=None, api_key=None):
     """Return the TMDB info dict for a movie title, or None if nothing matched.
 
-    Raises RuntimeError when TMDB_KEY is missing; other errors propagate.
+    year is optional; when given (int or 4-digit string) it disambiguates
+    common titles. Raises RuntimeError when TMDB_KEY is missing; other errors
+    propagate.
     """
     api_key = api_key or os.environ.get("TMDB_KEY", "")
     if not api_key:
         raise RuntimeError("TMDB_KEY is not set")
 
-    key = " ".join(str(title).split()).lower()
+    title = " ".join(str(title).split())
+    # tolerate a display title like "Resurrection (2025)" from older callers
+    trailing = re.match(r"^(.*?)\s*\((\d{4})\)\s*$", title)
+    if trailing and trailing.group(1).strip():
+        title = trailing.group(1).strip()
+        if not year:
+            year = trailing.group(2)
+    try:
+        year = int(str(year).strip()) if year and re.fullmatch(r"\d{4}", str(year).strip()) else None
+    except (TypeError, ValueError):
+        year = None
+
+    key = (_norm_title(title), year)
     now = time.time()
     with _cache_lock:
         hit = _cache.get(key)
         if hit and hit[0] > now:
             return hit[1]
 
-    def search(query):
-        url = TMDB_BASE + "/search/movie?" + urlencode({"query": query, "api_key": api_key})
+    def search(query, year_filter=None):
+        params = {"query": query, "api_key": api_key}
+        if year_filter:
+            params["primary_release_year"] = str(year_filter)
+        url = TMDB_BASE + "/search/movie?" + urlencode(params)
         return _get_json(url)
 
-    sdata = search(title)
-    # retry without a trailing (year) if nothing matched
-    if not sdata.get("results"):
+    def find(query):
+        if year:
+            # primary_release_year is a strict filter; 'year' is fuzzy and still
+            # returns films from other years.
+            filtered = search(query, year).get("results") or []
+            exact = _exact_title_matches(filtered, query)
+            if exact:
+                return _choose_result(exact, query, year)
+            # Letterboxd and TMDB can disagree on the release year (festival
+            # premiere vs wide release), so also try an unfiltered title search
+            # and take the exact title match closest to the wanted year.
+            unfiltered = search(query).get("results") or []
+            exact = _exact_title_matches(unfiltered, query)
+            if exact:
+                return _choose_result(exact, query, year)
+            # no exact match anywhere: prefer the year-filtered hits if any
+            return _choose_result(filtered, query, year) or _choose_result(unfiltered, query, year)
+        results = search(query).get("results") or []
+        return _choose_result(results, query)
+
+    chosen = find(title)
+    if chosen is None:
+        # retry without a trailing (year) if nothing matched
         stripped = re.sub(r"\s*\(\d{4}\)\s*$", "", title).strip()
         if stripped and stripped != title:
-            sdata = search(stripped)
-    if not sdata.get("results"):
+            chosen = find(stripped)
+    if chosen is None:
         return None
 
-    mid = sdata["results"][0]["id"]
+    mid = chosen["id"]
     # include_image_language must be explicit: without it TMDB's credits+images
     # response can come back English-only, hiding every textless backdrop.
     durl = TMDB_BASE + "/movie/%d?" % mid + urlencode(
@@ -241,17 +331,21 @@ def _text(status, message, cache_control="no-store", extra=None):
 
 
 def respond(query_string, client_ip=""):
-    """Return (status, headers, body) for GET /api/tmdb?title=..."""
+    """Return (status, headers, body) for GET /api/tmdb?title=...&year=..."""
     if RATE_LIMIT > 0 and _rate_limited(client_ip or "unknown", RATE_LIMIT):
         return _text(429, b"too many requests - slow down", extra={"Retry-After": "30"})
     qs = parse_qs(query_string)
     title = " ".join(qs.get("title", [""])[0].split())
+    year = (qs.get("year", [""])[0]).strip()
     if not title:
         return _text(400, b"missing title")
     if len(title) > MAX_TITLE_LENGTH:
         return _text(400, b"title too long")
+    # an invalid year is ignored rather than rejected: callers can omit it
+    if not re.fullmatch(r"\d{4}", year):
+        year = ""
     try:
-        out = lookup(title)
+        out = lookup(title, year or None)
     except RuntimeError:
         return _text(500, b"tmdb lookup is not configured")
     except Exception:
