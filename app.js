@@ -1860,6 +1860,214 @@ function extractUsername(doc, rawTitle) {
                     || doc.querySelector('meta[property="og:url"]')?.content || "");
 }
 
+/* ---------- username mode: pick a film from recent Letterboxd activity ---------- */
+// The username flow reads the user's public Letterboxd RSS feed (through the same
+// proxy as review links). Each film entry carries the title, year, rating, poster
+// and full review text, so picking one fills the card without a second page fetch.
+const LB_RSS_NS = "https://letterboxd.com";
+const TMDB_RSS_NS = "https://themoviedb.org";
+const activity = { user: "", entries: [], selectedIndex: -1 };
+
+function rssNsText(item, ns, name) {
+  const el = item.getElementsByTagNameNS(ns, name)[0];
+  return el ? (el.textContent || "").trim() : "";
+}
+function rssChildText(item, tag) {
+  const el = item.getElementsByTagName(tag)[0];
+  return el ? (el.textContent || "").trim() : "";
+}
+function decodeEntities(s) {
+  const t = document.createElement("textarea");
+  t.innerHTML = s;
+  return t.value;
+}
+function rssReviewText(descriptionHtml) {
+  let s = String(descriptionHtml || "").replace(/<img\b[^>]*>/gi, "");
+  s = s.replace(/<\/p\s*>|<br\s*\/?>/gi, "\n");
+  s = s.replace(/<[^>]+>/g, "");
+  s = decodeEntities(s);
+  return s.split(/\n+/).map(line => line.trim())
+    .filter(line => line && !/^(Watched|Rewatched) on\b/i.test(line))
+    .join("\n");
+}
+function parseActivityItem(item) {
+  const title = rssNsText(item, LB_RSS_NS, "filmTitle");
+  if (!title) return null; // lists and other non-film items in the feed
+  const description = rssChildText(item, "description");
+  const posterMatch = description.match(/<img\b[^>]*\bsrc=["']([^"']+)["']/i);
+  const poster = posterMatch ? decodeEntities(posterMatch[1]) : "";
+  const rating = parseFloat(rssNsText(item, LB_RSS_NS, "memberRating")) || 0;
+  let date = rssNsText(item, LB_RSS_NS, "watchedDate");
+  if (!date) {
+    const pub = rssChildText(item, "pubDate");
+    const d = pub ? new Date(pub) : null;
+    if (d && !isNaN(d.getTime())) date = d.toISOString().slice(0, 10);
+  }
+  return {
+    title,
+    year: rssNsText(item, LB_RSS_NS, "filmYear"),
+    rating,
+    poster,
+    date,
+    review: rssReviewText(description),
+    tmdbId: rssNsText(item, TMDB_RSS_NS, "movieId").replace(/[^0-9]/g, ""),
+  };
+}
+function setInputMode(mode) {
+  const isUser = mode !== "link";
+  const userBtn = $("modeUserBtn"), linkBtn = $("modeLinkBtn");
+  if (userBtn) { userBtn.classList.toggle("active", isUser); userBtn.setAttribute("aria-pressed", isUser ? "true" : "false"); }
+  if (linkBtn) { linkBtn.classList.toggle("active", !isUser); linkBtn.setAttribute("aria-pressed", !isUser ? "true" : "false"); }
+  const up = $("inputUserPanel"), lp = $("inputLinkPanel");
+  if (up) up.hidden = !isUser;
+  if (lp) lp.hidden = isUser;
+  const status = $("fetchStatus");
+  if (status) { status.textContent = ""; status.className = "status"; }
+}
+function cssSafeUrl(url) {
+  // percent-encode characters that could terminate the CSS url('...') string
+  return String(url || "").replace(/['"()\\\s]/g,
+    ch => "%" + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
+}
+function activityMeta(e) {
+  const bits = [];
+  if (e.year) bits.push(e.year);
+  if (e.rating) bits.push("\u2605 " + e.rating);
+  if (e.date) bits.push(e.date);
+  return bits.join(" \u00b7 ");
+}
+function renderActivity(entries, user) {
+  const list = $("activityList");
+  if (!list) return;
+  list.innerHTML = '<div class="activity-head"><span>Recent activity</span><span>@' + esc(user) + '</span></div>'
+    + entries.map((e, i) => {
+      const poster = e.poster
+        ? ' style="background-image:url(\'' + esc(cssSafeUrl(e.poster)) + '\')"'
+        : "";
+      const label = "Use " + e.title + (e.year ? " (" + e.year + ")" : "");
+      return '<button type="button" class="activity-item" data-index="' + i + '" aria-label="' + esc(label) + '">'
+        + '<span class="act-thumb" aria-hidden="true"' + poster + '></span>'
+        + '<span class="act-text"><span class="act-title">' + esc(e.title) + '</span>'
+        + '<span class="act-meta">' + esc(activityMeta(e)) + '</span></span></button>';
+    }).join("");
+  list.hidden = false;
+}
+function resetActivityList() {
+  const list = $("activityList");
+  if (list) { list.hidden = true; list.innerHTML = ""; }
+  activity.entries = [];
+  activity.selectedIndex = -1;
+}
+let userBusy = false;
+async function fetchUserActivity() {
+  if (userBusy) return;
+  const status = $("fetchStatus");
+  const user = cleanUsername($("lbUser").value);
+  if (!user) {
+    status.textContent = "Enter a Letterboxd username first (letters, numbers, _ or -).";
+    status.className = "status err";
+    return;
+  }
+  userBusy = true;
+  const btn = $("userBtn");
+  if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); }
+  status.textContent = "Loading @" + user + "'s recent activity...";
+  status.className = "status";
+  try {
+    let res;
+    try {
+      res = await fetch("/api/proxy?url=" + encodeURIComponent("https://letterboxd.com/" + user + "/rss/"));
+    } catch (e) {
+      status.textContent = "Could not reach Letterboxd - check your connection and try again.";
+      status.className = "status err";
+      return;
+    }
+    if (!res.ok) {
+      if (res.status === 429) status.textContent = "Too many requests - wait a moment and try again.";
+      else if (res.status === 404) status.textContent = "No Letterboxd account found for @" + user + ".";
+      else if (res.status === 403 || res.status === 503) status.textContent = "Letterboxd blocked the request (HTTP " + res.status + "). Try again in a moment.";
+      else status.textContent = "Could not load @" + user + "'s activity (HTTP " + res.status + ").";
+      status.className = "status err";
+      resetActivityList();
+      return;
+    }
+    const xml = await res.text();
+    if (/<title>\s*Just a moment/i.test(xml) || xml.includes("cf-chl-")) {
+      status.textContent = "Letterboxd blocked the request with a browser check. Try again in a moment.";
+      status.className = "status err";
+      resetActivityList();
+      return;
+    }
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    if (doc.querySelector("parsererror")) {
+      status.textContent = "Could not read @" + user + "'s activity feed. Try again in a moment.";
+      status.className = "status err";
+      resetActivityList();
+      return;
+    }
+    const entries = [...doc.getElementsByTagName("item")].map(parseActivityItem).filter(Boolean);
+    if (!entries.length) {
+      resetActivityList();
+      status.textContent = "@" + user + " has no recent film activity to show.";
+      status.className = "status err";
+      return;
+    }
+    activity.user = user;
+    activity.entries = entries;
+    activity.selectedIndex = -1;
+    renderActivity(entries, user);
+    status.textContent = "Showing @" + user + "'s latest activity (" + entries.length + "). Pick a film to preview it.";
+    status.className = "status";
+  } catch (err) {
+    status.textContent = "Could not load @" + user + "'s activity. Try again in a moment.";
+    status.className = "status err";
+  } finally {
+    userBusy = false;
+    if (btn) { btn.disabled = false; btn.removeAttribute("aria-busy"); }
+  }
+}
+async function selectActivityEntry(index) {
+  const entry = activity.entries[index];
+  if (!entry) return;
+  activity.selectedIndex = index;
+  const list = $("activityList");
+  if (list) list.querySelectorAll(".activity-item").forEach((b) => {
+    b.classList.toggle("active", Number(b.dataset.index) === index);
+  });
+  // start from a clean slate so details from a previously picked film never leak in
+  $("movieTitle").value = entry.title;
+  $("year").value = entry.year || "";
+  $("rating").value = entry.rating || "";
+  $("reviewText").value = entry.review || "";
+  $("username").value = activity.user;
+  $("posterUrl").value = entry.poster || "";
+  $("backdropUrl").value = "";
+  $("director").value = "";
+  $("origin").value = "";
+  $("castList").value = "";
+  state.backdrops = []; state.backdropIndex = 0;
+  state.posters = []; state.posterIndex = 0;
+  render(); // show the Letterboxd entry right away; TMDB fills in backdrops and credits
+  // Prefer the exact TMDB id carried by the feed; fall back to a title+year search.
+  if (entry.tmdbId) {
+    await fetchTMDB({ id: entry.tmdbId, title: entry.title, year: entry.year });
+  } else {
+    await fetchTMDB({ title: entry.title, year: entry.year });
+  }
+}
+$("modeUserBtn")?.addEventListener("click", () => setInputMode("user"));
+$("modeLinkBtn")?.addEventListener("click", () => setInputMode("link"));
+$("userBtn")?.addEventListener("click", fetchUserActivity);
+$("lbUser")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); fetchUserActivity(); }
+});
+$("activityList")?.addEventListener("click", (e) => {
+  const btn = e.target.closest && e.target.closest(".activity-item");
+  if (!btn) return;
+  const index = Number(btn.dataset.index);
+  if (Number.isInteger(index)) selectActivityEntry(index);
+});
+
 // One fetch at a time: a double click must not send duplicate upstream requests.
 let fetchBusy = false;
 async function fetchLetterboxd() {
@@ -2014,7 +2222,7 @@ async function runLetterboxdFetch() {
   }
   // chain into TMDB using the movie title and release year
   if (title) {
-    await fetchTMDB(title, year);
+    await fetchTMDB({ title, year });
   } else {
     status.textContent = "Fetched OK";
     render();
@@ -2465,26 +2673,45 @@ $("shareBtn").addEventListener("click", async () => {
     finishExport();
   }
 });
-async function fetchTMDB(forcedTitle, forcedYear) {
+// Newest TMDB lookup wins: an older slow response must not overwrite a later pick.
+let tmdbSeq = 0;
+async function fetchTMDB(options = {}) {
   const status = $("fetchStatus");
-  const title = (forcedTitle || $("movieTitle").value.trim());
-  if (!title) { status.textContent = "Add a movie title first."; status.className = "status err"; return; }
-  // Send the release year too: a title-only search for a common name like
-  // "Resurrection" returns whichever film TMDB ranks first, not the one reviewed.
-  const rawYear = String(forcedYear != null ? forcedYear : $("year").value).trim();
-  const year = /^\d{4}$/.test(rawYear) ? rawYear : "";
+  const seq = ++tmdbSeq;
+  let tmdbUrl;
+  if (options.id) {
+    // exact TMDB movie id from a Letterboxd activity entry: no title search needed
+    tmdbUrl = "/api/tmdb?id=" + encodeURIComponent(options.id);
+  } else {
+    const title = (options.title || $("movieTitle").value.trim());
+    if (!title) { status.textContent = "Add a movie title first."; status.className = "status err"; return; }
+    // Send the release year too: a title-only search for a common name like
+    // "Resurrection" returns whichever film TMDB ranks first, not the one reviewed.
+    const rawYear = String(options.year != null ? options.year : $("year").value).trim();
+    const year = /^\d{4}$/.test(rawYear) ? rawYear : "";
+    // v=3 busts browser + Vercel edge caches from the old title-only lookups
+    tmdbUrl = "/api/tmdb?title=" + encodeURIComponent(title) + "&v=3";
+    if (year) tmdbUrl += "&year=" + year;
+  }
   status.textContent = "Searching TMDB..."; status.className = "status";
   try {
-    // v=3 busts browser + Vercel edge caches from the old title-only lookups
-    let tmdbUrl = "/api/tmdb?title=" + encodeURIComponent(title) + "&v=3";
-    if (year) tmdbUrl += "&year=" + year;
     const res = await fetch(tmdbUrl);
+    if (seq !== tmdbSeq) return;
+    // an id removed from TMDB falls back to the title+year search
+    if (options.id && res.status === 404) {
+      const fallbackTitle = options.title || $("movieTitle").value.trim();
+      if (fallbackTitle) {
+        await fetchTMDB({ title: fallbackTitle, year: options.year || $("year").value });
+        return;
+      }
+    }
     // The review fields are already filled by the Letterboxd step; render them even
     // when the TMDB lookup fails so the preview never shows stale content.
     if (res.status === 404) { status.textContent = "No TMDB match found."; status.className = "status err"; render(); return; }
     if (res.status === 429) { status.textContent = "Too many requests - wait a moment and try again."; status.className = "status err"; render(); return; }
     if (!res.ok) { status.textContent = "TMDB lookup failed. Please try again."; status.className = "status err"; render(); return; }
     const d = await res.json();
+    if (seq !== tmdbSeq) return;
     // backdrop choices: TMDB images list, or the single default backdrop
     state.backdrops = (d.backdrops && d.backdrops.length) ? d.backdrops : (d.backdrop ? [d.backdrop] : []);
     state.backdropIndex = 0;
@@ -2500,6 +2727,7 @@ async function fetchTMDB(forcedTitle, forcedYear) {
     status.textContent = "TMDB loaded OK";
     render();
   } catch (err) {
+    if (seq !== tmdbSeq) return;
     status.textContent = "TMDB fetch failed. Please try again.";
     status.className = "status err";
     render();

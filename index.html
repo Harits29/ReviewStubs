@@ -78,10 +78,23 @@
     <div class="controls-body" id="controlsBody">
     <section class="panel panel--input" id="panelInput">
       <h2><span class="h-num">01</span><span class="h-label">Review</span><span class="h-glyph" aria-hidden="true">Input / Link</span></h2>
-      <label class="field"><span>Letterboxd review link</span>
-        <input type="url" id="lbUrl" placeholder="https://letterboxd.com/username/film/film-name/ or https://boxd.it/...">
-      </label>
-      <button class="btn" id="fetchBtn">Fetch review</button>
+      <div class="input-modes" role="group" aria-label="How to load a review">
+        <button type="button" class="mode-btn active" id="modeUserBtn" data-mode="user" aria-pressed="true" aria-controls="inputUserPanel">Username</button>
+        <button type="button" class="mode-btn" id="modeLinkBtn" data-mode="link" aria-pressed="false" aria-controls="inputLinkPanel">Review link</button>
+      </div>
+      <div class="input-pane" id="inputUserPanel">
+        <label class="field"><span>Letterboxd username</span>
+          <input type="text" id="lbUser" placeholder="e.g. dave" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40">
+        </label>
+        <button class="btn" id="userBtn">Show recent activity</button>
+        <div class="activity-list" id="activityList" hidden aria-label="Recent Letterboxd activity"></div>
+      </div>
+      <div class="input-pane" id="inputLinkPanel" hidden>
+        <label class="field"><span>Letterboxd review link</span>
+          <input type="url" id="lbUrl" placeholder="https://letterboxd.com/username/film/film-name/ or https://boxd.it/...">
+        </label>
+        <button class="btn" id="fetchBtn">Fetch review</button>
+      </div>
       <div id="fetchStatus" class="status" role="status" aria-live="polite"></div>
       <details class="manual-entry" id="manualEntry">
         <summary>Enter details manually</summary>
