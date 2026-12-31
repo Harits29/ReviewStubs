@@ -9,10 +9,15 @@ Turns a Letterboxd review into an Instagram Story card (1080x1920 PNG).
     `/_vercel/insights/script.js` tag in `index.html` is injected as a same-origin route once Web Analytics is enabled
     in the Vercel dashboard
 - `vendor/html2canvas.min.js` — html2canvas 1.4.1 (MIT), served locally so there is no third-party script dependency at runtime
-- `api/proxy.py` — serverless function `GET /api/proxy?url=...`: fetches a Letterboxd page
-  or a Letterboxd / TMDB image server-side (no CORS, browser User-Agent, SSRF guard, host allow-list)
-- `api/tmdb.py` — serverless function `GET /api/tmdb?title=...&year=...`: TMDB lookup; the
-  optional `year` narrows common titles to the reviewed film, and the API key stays server-side
+- `api/proxy.py` — serverless function `GET /api/proxy?url=...`: fetches a Letterboxd page, a
+  user's public activity (RSS) feed or a Letterboxd / TMDB image server-side (no CORS, browser
+  User-Agent, SSRF guard, host allow-list)
+- `api/tmdb.py` — serverless function `GET /api/tmdb?title=...&year=...` or `?id=...`: TMDB
+  lookup by title (+ optional release year) or by exact TMDB movie id; the API key stays server-side
+  - the "01 Review" panel has two input modes: **Username** loads a Letterboxd user's recent
+    activity (RSS via the proxy) as a pickable list, or **Review link** fetches a pasted review URL
+    as before. Picking a film fills the card from the feed (title, year, rating, poster, review)
+    and then chains into TMDB using the entry's exact movie id when present.
 - `server.py` — local dev server: serves the static site **and the same `/api/*` endpoints**
   (it calls the same `respond()` functions as `api/proxy.py` and `api/tmdb.py`, so local == production)
 - `start.bat` — one-click local launcher (uses `py -3` or `python` from PATH)
@@ -132,4 +137,5 @@ Notes for production:
 
 - Google Fonts (fonts.googleapis.com / fonts.gstatic.com) for the UI and card fonts.
 - TMDB API + image CDN (server-side lookup via `TMDB_KEY`; images loaded by the browser).
-- Letterboxd pages/images, fetched through `/api/proxy` for links the user pastes.
+- Letterboxd pages, activity (RSS) feeds and images, fetched through `/api/proxy` for links or
+  usernames the user supplies.

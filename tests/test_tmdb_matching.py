@@ -5,6 +5,7 @@ Stdlib only, no network: run with `python -m unittest discover -s tests`.
 import importlib.util
 import pathlib
 import unittest
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 from unittest import mock
 
@@ -160,6 +161,73 @@ class TmdbMatchingTests(unittest.TestCase):
         with mock.patch.object(tmdb, "lookup", return_value=None) as m:
             tmdb.respond("title=Resurrection")
             m.assert_called_with("Resurrection", None)
+
+
+class FakeTMDBById:
+    """Stands in for tmdb._get_json for exact-id lookups; id 404 is missing."""
+
+    def __init__(self):
+        self.detail_ids = []
+
+    def __call__(self, url):
+        parsed = urlparse(url)
+        if parsed.path.startswith("/3/movie/"):
+            mid = int(parsed.path.rsplit("/", 1)[1])
+            self.detail_ids.append(mid)
+            if mid == 404:
+                raise HTTPError(url, 404, "Not Found", None, None)
+            return {
+                "id": mid,
+                "title": "Resurrection",
+                "release_date": "2025-11-22",
+                "poster_path": "/p.jpg",
+                "backdrop_path": "/b.jpg",
+                "credits": {
+                    "crew": [{"job": "Director", "name": "Bi Gan"}],
+                    "cast": [{"name": "Someone"}],
+                },
+                "images": {},
+            }
+        raise AssertionError("unexpected url: " + url)
+
+
+class TmdbIdLookupTests(unittest.TestCase):
+    def setUp(self):
+        tmdb._cache.clear()
+
+    def test_lookup_by_id_fetches_exact_movie_without_search(self):
+        fake = FakeTMDBById()
+        with mock.patch.object(tmdb, "_get_json", side_effect=fake):
+            out = tmdb.lookup_by_id("878608", api_key="test-key")
+        self.assertEqual(fake.detail_ids, [878608])
+        self.assertEqual(out["director"], "Bi Gan")
+        self.assertEqual(out["year"], "2025")
+        self.assertEqual(out["poster"], "https://image.tmdb.org/t/p/w780/p.jpg")
+
+    def test_lookup_by_id_caches_and_handles_missing(self):
+        fake = FakeTMDBById()
+        with mock.patch.object(tmdb, "_get_json", side_effect=fake):
+            a = tmdb.lookup_by_id(878608, api_key="test-key")
+            b = tmdb.lookup_by_id("878608", api_key="test-key")
+            missing = tmdb.lookup_by_id(404, api_key="test-key")
+            bad = tmdb.lookup_by_id("not-an-id", api_key="test-key")
+        self.assertIs(a, b)
+        self.assertIsNone(missing)
+        self.assertIsNone(bad)
+        self.assertEqual(fake.detail_ids, [878608, 404])
+
+    def test_respond_id_path_and_validation(self):
+        with mock.patch.object(tmdb, "lookup_by_id", return_value=None) as m:
+            status, _headers, _body = tmdb.respond("id=878608")
+            m.assert_called_with(878608)
+            self.assertEqual(status, 404)
+        with mock.patch.object(tmdb, "lookup_by_id", return_value=None) as m:
+            status, _headers, _body = tmdb.respond("id=abc")
+            m.assert_not_called()
+            self.assertEqual(status, 400)
+        with mock.patch.object(tmdb, "lookup", return_value=None) as m:
+            tmdb.respond("id=878608&title=Resurrection")
+            m.assert_not_called()
 
 
 if __name__ == "__main__":
