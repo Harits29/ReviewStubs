@@ -10,19 +10,19 @@ const state = {
   accent: "#b794f6", bg: "#1c1233", text: "#f3ecff", // Violet Dusk (Design 1 default)
   backdrops: [], backdropIndex: 0,
   posters: [], posterIndex: 0,
-  duotone: 100, // background filter strength, 0-100
+  duotone: 0,   // background filter strength, 0-100 (0 = off by default)
   blur: 0,      // background blur radius in CSS px, 0-100
   bgX: 50,      // backdrop crop position, percentage 0-100
   bgY: 30,      // (cinematic's default is center 30%)
   bgZoom: 1,    // backdrop zoom factor, 1 = cover (100%)
   showFooter: true, // "Letterboxd // username" footer on every card, toggled in the Template tab
   defaults: {
-    cinematic: { font:"'EB Garamond', serif",   accent:"#b794f6", bg:"#1c1233", text:"#f3ecff", duotone:100, blur:0 },  // Violet Dusk
-    editorial: { font:"'EB Garamond', serif",    accent:"#ffffff", bg:"#0b0b0b", text:"#e8e8e8", duotone:100, blur:0 },  // Mono Ink
-    noir:      { font:"'Inter', sans-serif",          accent:"#f0c24b", bg:"#12100e", text:"#f2ede4", duotone:100, blur:10 }, // Noir Gold
-    poster:    { font:"'EB Garamond', serif",    accent:"#e65a3a", bg:"#2a0f0e", text:"#fdece2", duotone:100, blur:10 }, // Crimson Night
-    editorial2:{ font:"'EB Garamond', serif",   accent:"#f4f1ea", bg:"#0a1a2e", text:"#f4f1ea", duotone:100, blur:0 },  // Midnight Blue
-    classic:   { font:"'EB Garamond', serif",   accent:"#5fd3c4", bg:"#0f2a28", text:"#f1f7f3", duotone:100, blur:0 }   // Teal Mint
+    cinematic: { font:"'EB Garamond', serif",   accent:"#b794f6", bg:"#1c1233", text:"#f3ecff", duotone:0, blur:0 },  // Violet Dusk
+    editorial: { font:"'EB Garamond', serif",    accent:"#ffffff", bg:"#0b0b0b", text:"#e8e8e8", duotone:0, blur:0 },  // Mono Ink
+    noir:      { font:"'Inter', sans-serif",          accent:"#f0c24b", bg:"#12100e", text:"#f2ede4", duotone:0, blur:10 }, // Noir Gold
+    poster:    { font:"'EB Garamond', serif",    accent:"#e65a3a", bg:"#2a0f0e", text:"#fdece2", duotone:0, blur:10 }, // Crimson Night
+    editorial2:{ font:"'EB Garamond', serif",   accent:"#f4f1ea", bg:"#0a1a2e", text:"#f4f1ea", duotone:0, blur:0 },  // Midnight Blue
+    classic:   { font:"'EB Garamond', serif",   accent:"#5fd3c4", bg:"#0f2a28", text:"#f1f7f3", duotone:0, blur:0 }   // Teal Mint
   }
 };
 let exportBusy = false, pendingRender = false, exportSettled = false;
@@ -1712,7 +1712,7 @@ function applyDefaults() {
   state.font = def.font;
   state.contentFont = CONTENT_FONT_DEFAULT;
   state.accent = def.accent; state.bg = def.bg; state.text = def.text;
-  state.duotone = def.duotone ?? 100;
+  state.duotone = def.duotone ?? 0;
   state.blur = def.blur ?? 0;
   const pos = defaultBgPos(state.tpl);
   state.bgX = pos.x; state.bgY = pos.y; state.bgZoom = 1;
@@ -1724,18 +1724,44 @@ function applyDefaults() {
   $("textColor").value = def.text;
   syncAllColorUI();
   syncPresetUI();
-  if ($("filterStrength")) { $("filterStrength").value = state.duotone; $("filterVal").textContent = state.duotone + "%"; }
+  syncDuotoneUI();
   if ($("blurStrength")) { $("blurStrength").value = state.blur; $("blurVal").textContent = state.blur + "px"; }
 }
 $("fontSel").addEventListener("input", e => { state.font = e.target.value; render(); });
 $("contentFontSel")?.addEventListener("input", e => { state.contentFont = e.target.value; render(); });
+// Duotone on/off toggle: off = strength 0 (original backdrop), on = restores the
+// last nonzero strength. The panel below (presets + strength) is only shown while on.
+let duoLastStrength = 100;
+function syncDuotoneUI() {
+  const on = state.duotone > 0;
+  if (on) duoLastStrength = state.duotone;
+  const toggle = $("duotoneToggle");
+  if (toggle) toggle.setAttribute("aria-checked", on ? "true" : "false");
+  const panel = $("duotonePanel");
+  if (panel) panel.hidden = !on;
+  const shown = on ? state.duotone : duoLastStrength;
+  if ($("filterStrength")) $("filterStrength").value = shown;
+  if ($("filterVal")) $("filterVal").textContent = shown + "%";
+}
+$("duotoneToggle")?.addEventListener("click", () => {
+  if (state.duotone > 0) {
+    duoLastStrength = state.duotone;
+    state.duotone = 0;
+  } else {
+    state.duotone = Math.max(1, duoLastStrength || 100);
+  }
+  syncDuotoneUI();
+  render();
+});
 let duoDebounce = 0;
 $("filterStrength")?.addEventListener("input", e => {
-  state.duotone = parseInt(e.target.value, 10) || 0;
+  state.duotone = Math.max(1, parseInt(e.target.value, 10) || 1);
+  duoLastStrength = state.duotone;
   $("filterVal").textContent = state.duotone + "%";
   clearTimeout(duoDebounce);
   duoDebounce = setTimeout(render, 70); // debounce: duotone is recomputed per pixel
 });
+syncDuotoneUI();
 $("blurStrength")?.addEventListener("input", e => {
   state.blur = parseInt(e.target.value, 10) || 0;
   $("blurVal").textContent = state.blur + "px";

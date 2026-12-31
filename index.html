@@ -217,14 +217,24 @@
           <input type="hidden" id="textColor" value="#f3ecff">
         </div>
       </div>
-      <div class="field preset-field">
-        <span>Duotone presets</span>
-        <div class="duotone-presets" id="duotonePresets" role="group" aria-label="Duotone color presets"></div>
+      <div class="duotone-field" id="duotoneField">
+        <div class="duotone-head">
+          <span class="duotone-title" id="duotoneToggleLabel">Duotone filter</span>
+          <button type="button" class="switch" id="duotoneToggle" role="switch" aria-checked="false" aria-labelledby="duotoneToggleLabel" aria-controls="duotonePanel">
+            <span class="switch-knob" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div class="duotone-panel" id="duotonePanel" hidden>
+          <div class="field preset-field">
+            <span>Presets</span>
+            <div class="duotone-presets" id="duotonePresets" role="group" aria-label="Duotone color presets"></div>
+          </div>
+          <label class="field slider-field"><span>Strength <b id="filterVal">100%</b></span>
+            <input type="range" id="filterStrength" min="1" max="100" step="1" value="100">
+          </label>
+          <p class="hint filter-hint">Duotone filter &mdash; shadows use Background, highlights use Accent color.</p>
+        </div>
       </div>
-      <label class="field slider-field"><span>Filter strength <b id="filterVal">100%</b></span>
-        <input type="range" id="filterStrength" min="0" max="100" step="1" value="100">
-      </label>
-      <p class="hint filter-hint">Duotone filter &mdash; shadows use Background, highlights use Accent color.</p>
       <label class="field slider-field"><span>Background blur <b id="blurVal">0px</b></span>
         <input type="range" id="blurStrength" min="0" max="100" step="1" value="0">
       </label>
