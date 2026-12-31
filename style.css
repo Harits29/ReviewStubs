@@ -431,6 +431,21 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .controls input[type="range"]:focus-visible { outline:1px solid var(--paper); outline-offset:3px; }
 .filter-hint { margin:-2px 0 2px; }
 
+/* duotone filter dropdown (on/off toggle reveals presets + strength) */
+.duotone-field {
+    margin:18px 0 0; padding:10px 11px;
+    background:var(--ink); border:1px solid var(--line);
+}
+.duotone-head { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+.duotone-title {
+    font-family:var(--ui-sans); font-weight:600; font-size:11px;
+    letter-spacing:.03em; text-transform:uppercase; color:var(--paper);
+}
+.duotone-panel { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
+.duotone-panel[hidden] { display:none; }
+.duotone-panel .preset-field { margin:0; }
+.duotone-panel .slider-field { margin:16px 0 4px; }
+
 /* duotone color presets */
 .preset-field { margin:18px 0 0; }
 .duotone-presets { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; }

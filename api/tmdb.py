@@ -274,10 +274,11 @@ def lookup(title, year=None, api_key=None):
                        b.get("vote_count") or 0, b.get("vote_average") or 0),
         reverse=True,
     )
-    backdrops = [IMAGE_BASE + "/original" + b["file_path"] for b in en_backdrops[:6]]
+    backdrops = [IMAGE_BASE + "/original" + b["file_path"] for b in en_backdrops[:15]]
 
     # posters: the film's official (default) poster always comes first, then the
     # most-voted alternates, served at w780 so the card poster stays crisp.
+    # Up to 15 posters in total (1 official + 14 alternates).
     posters = []
     seen_posters = set()
     if ddata.get("poster_path"):
@@ -289,7 +290,7 @@ def lookup(title, year=None, api_key=None):
     ]
     en_posters = [p for p in extra_posters if _is_english(p)]
     extra_posters = _popular(en_posters if en_posters else extra_posters)
-    for p in extra_posters[:5]:
+    for p in extra_posters[:14]:
         posters.append(IMAGE_BASE + "/w780" + p["file_path"])
     poster = posters[0] if posters else ""
     result = {
