@@ -38,6 +38,10 @@ BROWSER_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
+# Letterboxd serves numbered review permalinks to link-unfurling bots even when
+# Cloudflare challenges regular requests for them. Used only as a last-resort
+# retry for a challenged numbered review whose author RSS feed did not match.
+UNFURL_UA = "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)"
 TIMEOUT = 15
 MAX_BYTES = 12 * 1024 * 1024
 MAX_URL_LENGTH = 2048
@@ -180,7 +184,7 @@ class _SafeRedirectHandler(HTTPRedirectHandler):
 _opener = build_opener(_SafeRedirectHandler())
 
 
-def fetch_target(target, timeout=TIMEOUT):
+def fetch_target(target, timeout=TIMEOUT, user_agent=BROWSER_UA):
     """Fetch target like a browser would.
 
     Returns (status_code, final_url, content_type, body_bytes).
@@ -189,7 +193,7 @@ def fetch_target(target, timeout=TIMEOUT):
     """
     url = validate_target(target)
     req = Request(url, headers={
-        "User-Agent": BROWSER_UA,
+        "User-Agent": user_agent,
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/*,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9",
     })
@@ -224,9 +228,10 @@ def _is_challenge(body):
 # Letterboxd's numbered review permalinks (/user/film/slug/1/) get a permanent
 # Cloudflare challenge from automated clients. boxd.it share links redirect to
 # the numbered form. The unnumbered URL is NOT the same review (it is the user's
-# first review of the film), but the user's RSS feed links each entry to its
-# exact numbered permalink and includes the full review text, so a challenged
-# numbered review is recovered from there instead.
+# first review of the film), so it is never used as a substitute. A challenged
+# numbered review is recovered exactly from the user's RSS feed when the entry
+# is recent enough; otherwise the exact numbered permalink is retried once with
+# the unfurl UA Letterboxd allowlists (UNFURL_UA).
 _NUMBERED_REVIEW_PATH = re.compile(r"^/([A-Za-z0-9_-]+)/film/[^/]+/\d+/?$")
 _LB_NS = "{https://letterboxd.com}"
 
@@ -360,8 +365,11 @@ def _fetch_with_retry(target):
     """fetch_target() with a few retries for transient Cloudflare challenges.
 
     A challenged numbered Letterboxd review permalink (including a boxd.it
-    redirect to one) is recovered exactly from the user's RSS feed, which links
-    to the numbered permalink and carries the full review text.
+    redirect to one) is recovered exactly from the user's RSS feed when the
+    entry is recent enough. Otherwise the exact numbered permalink (never the
+    unnumbered URL, which can be a different review) is retried once with
+    UNFURL_UA, the link-unfurling bot Letterboxd still serves those pages to.
+    Non-numbered targets are only ever fetched with the normal browser headers.
 
     The whole call stays inside RETRY_BUDGET_SECONDS: each attempt's socket
     timeout is clipped to the budget still left, so a slow upstream can never
@@ -391,6 +399,23 @@ def _fetch_with_retry(target):
                         review_html = None
                     if review_html:
                         return 200, final_url, "text/html; charset=utf-8", review_html.encode("utf-8")
+                    # RSS feeds only carry recent entries; retry the exact
+                    # numbered permalink with the unfurl UA before giving up.
+                    remaining = RETRY_BUDGET_SECONDS - (time.monotonic() - started)
+                    if remaining > 0.2:
+                        try:
+                            unfurl = fetch_target(
+                                final_url,
+                                timeout=max(0.2, min(TIMEOUT, remaining)),
+                                user_agent=UNFURL_UA,
+                            )
+                        except Exception:
+                            unfurl = None
+                        if unfurl:
+                            u_status, _u_final, _u_ctype, u_body = unfurl
+                            if u_status == 200 and not _is_challenge(u_body):
+                                result = unfurl
+                                break
         if (attempt < attempts - 1 and challenged
                 and RETRY_BUDGET_SECONDS - (time.monotonic() - started) > CHALLENGE_RETRY_DELAYS[attempt]):
             time.sleep(CHALLENGE_RETRY_DELAYS[attempt])

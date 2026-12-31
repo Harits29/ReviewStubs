@@ -174,11 +174,44 @@ class ReviewPermalinkTests(unittest.TestCase):
             "https://letterboxd.com/kenny/rss/",
         ])
 
-    def test_numbered_review_not_in_rss_stays_blocked_instead_of_wrong_review(self):
+    def test_numbered_review_missing_from_rss_recovers_with_unfurl_ua(self):
+        challenge = b"<!DOCTYPE html><title>Just a moment...</title>"
+        real_page = b'<meta property="og:type" content="letterboxd:review"><p>rewatch text</p>'
+        other_feed = RSS_FEED.replace(b"/uptown-girls/1/", b"/another-film/1/")
+        calls = []
+
+        def fake_fetch(target, timeout=proxy.TIMEOUT, user_agent=proxy.BROWSER_UA):
+            calls.append((target, user_agent))
+            if target == "https://boxd.it/i6awTv":
+                return 403, "https://letterboxd.com/kenny/film/uptown-girls/1/", "text/html", challenge
+            if target == "https://letterboxd.com/kenny/rss/":
+                return 200, target, "application/rss+xml", other_feed
+            if target == "https://letterboxd.com/kenny/film/uptown-girls/1/":
+                if user_agent == proxy.UNFURL_UA:
+                    return 200, target, "text/html", real_page
+                return 403, target, "text/html", challenge
+            return 500, target, "text/html", b""
+
+        with mock.patch.object(proxy, "fetch_target", side_effect=fake_fetch), \
+             mock.patch.object(proxy.time, "sleep", lambda *_: None):
+            status, final_url, _ctype, body = proxy._fetch_with_retry("https://boxd.it/i6awTv")
+
+        self.assertEqual(status, 200)
+        self.assertEqual(final_url, "https://letterboxd.com/kenny/film/uptown-girls/1/")
+        self.assertEqual(body, real_page)
+        self.assertEqual(calls, [
+            ("https://boxd.it/i6awTv", proxy.BROWSER_UA),
+            ("https://letterboxd.com/kenny/rss/", proxy.BROWSER_UA),
+            ("https://letterboxd.com/kenny/film/uptown-girls/1/", proxy.UNFURL_UA),
+        ])
+
+    def test_still_challenged_after_unfurl_retry_stays_blocked(self):
         challenge = b"<!DOCTYPE html><title>Just a moment...</title>"
         other_feed = RSS_FEED.replace(b"/uptown-girls/1/", b"/another-film/1/")
+        uas = []
 
-        def fake_fetch(target, timeout=proxy.TIMEOUT):
+        def fake_fetch(target, timeout=proxy.TIMEOUT, user_agent=proxy.BROWSER_UA):
+            uas.append(user_agent)
             if target == "https://letterboxd.com/kenny/film/uptown-girls/1/":
                 return 403, target, "text/html", challenge
             if target == "https://letterboxd.com/kenny/rss/":
@@ -187,12 +220,31 @@ class ReviewPermalinkTests(unittest.TestCase):
 
         with mock.patch.object(proxy, "fetch_target", side_effect=fake_fetch), \
              mock.patch.object(proxy.time, "sleep", lambda *_: None):
-            status, _final_url, _ctype, body = proxy._fetch_with_retry(
+            status, final_url, _ctype, body = proxy._fetch_with_retry(
                 "https://letterboxd.com/kenny/film/uptown-girls/1/")
 
         self.assertEqual(status, 403)
         self.assertIn(b"Just a moment", body)
-        self.assertNotIn(b"rest in peace Maysilee Donner", body)
+        self.assertEqual(final_url, "https://letterboxd.com/kenny/film/uptown-girls/1/")
+        # the unfurl UA is tried exactly once, never as the primary fetch
+        self.assertEqual(uas.count(proxy.UNFURL_UA), 1)
+        self.assertEqual(uas.count(proxy.BROWSER_UA), len(proxy.CHALLENGE_RETRY_DELAYS) + 2)
+
+    def test_non_numbered_page_never_uses_unfurl_ua(self):
+        challenge = b"<!DOCTYPE html><title>Just a moment...</title>"
+        uas = []
+
+        def fake_fetch(target, timeout=proxy.TIMEOUT, user_agent=proxy.BROWSER_UA):
+            uas.append(user_agent)
+            return 403, target, "text/html", challenge
+
+        with mock.patch.object(proxy, "fetch_target", side_effect=fake_fetch), \
+             mock.patch.object(proxy.time, "sleep", lambda *_: None):
+            status, _final, _ctype, _body = proxy._fetch_with_retry(
+                "https://letterboxd.com/film/la-la-land/")
+
+        self.assertEqual(status, 403)
+        self.assertEqual(uas, [proxy.BROWSER_UA] * (len(proxy.CHALLENGE_RETRY_DELAYS) + 1))
 
 
 class InputLimitTests(unittest.TestCase):
